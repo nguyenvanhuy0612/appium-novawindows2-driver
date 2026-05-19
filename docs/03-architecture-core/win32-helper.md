@@ -15,7 +15,8 @@ Why a class instead of direct P/Invoke per test: every `Add-Type` call compiles 
 
 | Method | Returns | Notes |
 |---|---|---|
-| `FindWindowHandle(className, windowName)` | `IntPtr` | Single-call top-level lookup. Either arg may be `$null`. Returns `IntPtr.Zero` if not found. |
+| `FindWindowHandle(className, windowName)` | `IntPtr` | Single-call top-level lookup. Both args required. Returns `IntPtr.Zero` if not found. |
+| `FindWindowHandle(className)` | `IntPtr` | Class-only lookup. Use this from PowerShell when you don't care about the window name — `[Win32Helper]::FindWindowHandle('Progman')`. The two-arg overload with `$null` for `windowName` does NOT work from PS due to a string-marshaling quirk; this overload uses real C# `null` internally. |
 | `FindWindowByName(name, class, timeoutMs, pollMs)` | `IntPtr` | Polling variant — keeps retrying for up to `timeoutMs`. Use when the window may not exist yet. |
 | `FindChildWindow(hwndParent, hwndChildAfter, class, name)` | `IntPtr` | Find a child window. Pass `IntPtr.Zero` for the parent to start at the desktop. |
 | `GetDesktop()` | `IntPtr` | Desktop window — root of the whole window tree. |
@@ -110,7 +111,7 @@ These remain primarily for driver-internal use (see [`lib/powershell/win32.ts`](
 ### Find a window then kill its process (cleanup)
 
 ```ps
-$hwnd = [Win32Helper]::FindWindowHandle('Progman', $null)
+$hwnd = [Win32Helper]::FindWindowHandle('Progman')   # class-only overload
 $pid  = [Win32Helper]::GetProcessId($hwnd)
 # Use $pid to identify the legitimate desktop shell; everything else with the
 # same exe name is an orphan.

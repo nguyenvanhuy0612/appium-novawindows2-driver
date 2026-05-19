@@ -396,6 +396,250 @@ public static class Win32Helper {
     }
 
     // ==================================================================
+    // User32 extended API
+    //   Direct wrappers for common user32.dll functions, exposed to PS scripts
+    //   so test code can drive Win32 without writing Add-Type boilerplate.
+    //   All methods are null-safe (return IntPtr.Zero / false / empty on hwnd=0)
+    //   and read-only by default (control methods are named explicitly).
+    // ==================================================================
+
+    [DllImport("user32.dll", CharSet = CharSet.Auto)]
+    private static extern IntPtr FindWindow(string lpClassName, string lpWindowName);
+
+    [DllImport("user32.dll", CharSet = CharSet.Auto)]
+    private static extern IntPtr FindWindowEx(IntPtr hwndParent, IntPtr hwndChildAfter, string lpszClass, string lpszWindow);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetDesktopWindow();
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetParent(IntPtr hWnd);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetWindow(IntPtr hWnd, uint uCmd);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetTopWindow(IntPtr hWnd);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetActiveWindow();
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool IsWindowEnabled(IntPtr hWnd);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool MoveWindow(IntPtr hWnd, int X, int Y, int nWidth, int nHeight, bool bRepaint);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool CloseWindow(IntPtr hWnd);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr PostMessage(IntPtr hWnd, uint Msg, IntPtr wParam, IntPtr lParam);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr SendMessage(IntPtr hWnd, uint Msg, IntPtr wParam, IntPtr lParam);
+
+    [DllImport("user32.dll", CharSet = CharSet.Auto)]
+    private static extern int GetWindowTextLength(IntPtr hWnd);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool SetCursorPos(int X, int Y);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetCursorPos(out POINT lpPoint);
+
+    [DllImport("user32.dll")]
+    private static extern bool EnumChildWindows(IntPtr hWndParent, EnumWindowsProc lpEnumFunc, IntPtr lParam);
+
+    // ---- Window lookup ----
+
+    /// <summary>FindWindow(class, name) — instant lookup, no polling. Either arg may be null.</summary>
+    public static IntPtr FindWindowHandle(string className, string windowName) {
+        return FindWindow(className, windowName);
+    }
+
+    /// <summary>
+    /// FindWindow by class name only. Use this from PowerShell because passing
+    /// $null to the two-arg overload's windowName parameter gets marshaled as
+    /// an empty string, not a null pointer, causing FindWindow to return 0.
+    /// This overload calls FindWindow(className, null) in C#, where null is
+    /// real null and matches any window of the class.
+    /// </summary>
+    public static IntPtr FindWindowHandle(string className) {
+        return FindWindow(className, null);
+    }
+
+    /// <summary>FindWindowEx — find a child window. hwndParent and hwndChildAfter may be IntPtr.Zero.</summary>
+    public static IntPtr FindChildWindow(IntPtr hwndParent, IntPtr hwndChildAfter, string className, string windowName) {
+        return FindWindowEx(hwndParent, hwndChildAfter, className, windowName);
+    }
+
+    /// <summary>Desktop window handle (root of the window tree).</summary>
+    public static IntPtr GetDesktop() {
+        return GetDesktopWindow();
+    }
+
+    /// <summary>Window currently in the foreground (with focus).</summary>
+    public static IntPtr GetForeground() {
+        return GetForegroundWindow();
+    }
+
+    /// <summary>Active window of the calling thread.</summary>
+    public static IntPtr GetActive() {
+        return GetActiveWindow();
+    }
+
+    /// <summary>Top-level window at screen coordinates (x, y).</summary>
+    public static IntPtr WindowAtPoint(int x, int y) {
+        POINT p; p.x = x; p.y = y;
+        return WindowFromPoint(p);
+    }
+
+    // ---- Window traversal ----
+
+    /// <summary>Parent of hwnd, or IntPtr.Zero if it has none / hwnd is invalid.</summary>
+    public static IntPtr GetParentWindow(IntPtr hwnd) {
+        if (hwnd == IntPtr.Zero) return IntPtr.Zero;
+        return GetParent(hwnd);
+    }
+
+    /// <summary>
+    /// GetWindow relation — cmd values:
+    ///   0 GW_HWNDFIRST, 1 GW_HWNDLAST, 2 GW_HWNDNEXT, 3 GW_HWNDPREV,
+    ///   4 GW_OWNER, 5 GW_CHILD, 6 GW_ENABLEDPOPUP
+    /// </summary>
+    public static IntPtr GetRelatedWindow(IntPtr hwnd, uint cmd) {
+        if (hwnd == IntPtr.Zero) return IntPtr.Zero;
+        return GetWindow(hwnd, cmd);
+    }
+
+    /// <summary>Top-most child of parent in Z-order (parent=IntPtr.Zero for desktop).</summary>
+    public static IntPtr GetTopChild(IntPtr parent) {
+        return GetTopWindow(parent);
+    }
+
+    /// <summary>All visible+invisible top-level windows in Z-order (front first).</summary>
+    public static IntPtr[] EnumTopLevelWindows() {
+        var list = new List<IntPtr>();
+        EnumWindowsProc cb = (h, l) => { list.Add(h); return true; };
+        EnumWindows(cb, IntPtr.Zero);
+        return list.ToArray();
+    }
+
+    /// <summary>All direct + descendant children of parent.</summary>
+    public static IntPtr[] EnumChildren(IntPtr parent) {
+        if (parent == IntPtr.Zero) return new IntPtr[0];
+        var list = new List<IntPtr>();
+        EnumWindowsProc cb = (h, l) => { list.Add(h); return true; };
+        EnumChildWindows(parent, cb, IntPtr.Zero);
+        return list.ToArray();
+    }
+
+    // ---- Window state ----
+
+    /// <summary>True if hwnd identifies an existing window.</summary>
+    public static bool IsValidWindow(IntPtr hwnd) {
+        if (hwnd == IntPtr.Zero) return false;
+        return IsWindow(hwnd);
+    }
+
+    /// <summary>True if the window accepts mouse and keyboard input.</summary>
+    public static bool IsEnabled(IntPtr hwnd) {
+        if (hwnd == IntPtr.Zero) return false;
+        return IsWindowEnabled(hwnd);
+    }
+
+    /// <summary>Win32 class name of a window (the ClassName property in UIA).</summary>
+    public static string GetClassNameOf(IntPtr hwnd) {
+        if (hwnd == IntPtr.Zero) return null;
+        var sb = new System.Text.StringBuilder(256);
+        GetClassName(hwnd, sb, 256);
+        return sb.ToString();
+    }
+
+    /// <summary>Length of the window title in characters (does not block).</summary>
+    public static int GetTextLength(IntPtr hwnd) {
+        if (hwnd == IntPtr.Zero) return 0;
+        return GetWindowTextLength(hwnd);
+    }
+
+    // ---- Window control ----
+
+    /// <summary>
+    /// ShowWindow — cmd values:
+    ///   0 SW_HIDE, 1 SW_SHOWNORMAL, 2 SW_SHOWMINIMIZED, 3 SW_MAXIMIZE,
+    ///   4 SW_SHOWNOACTIVATE, 5 SW_SHOW, 6 SW_MINIMIZE, 7 SW_SHOWMINNOACTIVE,
+    ///   8 SW_SHOWNA, 9 SW_RESTORE, 10 SW_SHOWDEFAULT, 11 SW_FORCEMINIMIZE
+    /// </summary>
+    public static bool Show(IntPtr hwnd, int cmd) {
+        if (hwnd == IntPtr.Zero) return false;
+        return ShowWindow(hwnd, cmd);
+    }
+
+    /// <summary>Maximize a window (SW_MAXIMIZE).</summary>
+    public static bool MaximizeWindow(IntPtr hwnd) {
+        if (hwnd == IntPtr.Zero) return false;
+        return ShowWindow(hwnd, 3);
+    }
+
+    /// <summary>Hide a window (SW_HIDE — process keeps running, window disappears).</summary>
+    public static bool HideWindow(IntPtr hwnd) {
+        if (hwnd == IntPtr.Zero) return false;
+        return ShowWindow(hwnd, 0);
+    }
+
+    /// <summary>Move + resize a window in screen coordinates.</summary>
+    public static bool Move(IntPtr hwnd, int x, int y, int width, int height, bool repaint) {
+        if (hwnd == IntPtr.Zero) return false;
+        return MoveWindow(hwnd, x, y, width, height, repaint);
+    }
+
+    /// <summary>SetWindowPos — flexible reposition / Z-order change. See MSDN for hwndInsertAfter and flags.</summary>
+    public static bool SetPos(IntPtr hwnd, IntPtr hwndInsertAfter, int x, int y, int cx, int cy, uint flags) {
+        if (hwnd == IntPtr.Zero) return false;
+        return SetWindowPos(hwnd, hwndInsertAfter, x, y, cx, cy, flags);
+    }
+
+    /// <summary>Win32 CloseWindow — confusingly, this MINIMIZES the window (it does not destroy it).</summary>
+    public static bool MinimizeViaCloseWindow(IntPtr hwnd) {
+        if (hwnd == IntPtr.Zero) return false;
+        return CloseWindow(hwnd);
+    }
+
+    // ---- Messages ----
+
+    /// <summary>PostMessage — fire-and-forget. Returns true if posted (non-zero return).</summary>
+    public static bool Post(IntPtr hwnd, uint msg, IntPtr wParam, IntPtr lParam) {
+        if (hwnd == IntPtr.Zero) return false;
+        return PostMessage(hwnd, msg, wParam, lParam) != IntPtr.Zero;
+    }
+
+    /// <summary>SendMessage — blocks until the receiving window's message procedure returns.</summary>
+    public static IntPtr Send(IntPtr hwnd, uint msg, IntPtr wParam, IntPtr lParam) {
+        if (hwnd == IntPtr.Zero) return IntPtr.Zero;
+        return SendMessage(hwnd, msg, wParam, lParam);
+    }
+
+    // ---- Cursor ----
+
+    /// <summary>Move OS cursor to screen coordinates.</summary>
+    public static bool MoveCursor(int x, int y) {
+        return SetCursorPos(x, y);
+    }
+
+    /// <summary>Current OS cursor position in screen coordinates.</summary>
+    public static POINT GetCursor() {
+        POINT p; p.x = 0; p.y = 0;
+        GetCursorPos(out p);
+        return p;
+    }
+
+    // ==================================================================
     // MSAA property retrieval
     // ==================================================================
 
