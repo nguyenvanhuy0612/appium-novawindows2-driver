@@ -28,7 +28,7 @@ Backed by an in-repo W3C **XPath 1.0** engine in [`lib/xpath/`](../../lib/xpath)
 - Predicate ordering is faithful to the spec — `[1][contains()]` picks position 1 from the full set first, then tests `contains`. Many drivers get this backwards.
 - 311 cases × 515 assertions in [`tests/unit/xpath-comprehensive.spec.ts`](../../tests/unit/xpath-comprehensive.spec.ts) cover predicate ordering, all axes, every XPath 1.0 function, OR inside post-position predicates, `!=` on named properties, and W3C edge cases.
 
-See [Finding Elements](../reference/finding-elements.md) for syntax and examples.
+See [Finding Elements](../02-driver-api/finding-elements.md) for syntax and examples.
 
 ## Rich attribute retrieval (`getProperty`)
 
@@ -45,7 +45,7 @@ For Win32/MSAA proxy elements, the driver **automatically falls back** to `Legac
 
 Net effect: a test reading `element.get_property('Name')` works whether the underlying control is a modern UWP `Button`, an old Win32 button via accessibility proxy, or a custom WPF control with a quirky template.
 
-See [Commands → getProperty](../reference/commands.md#getpropertypropertyname-elementid).
+See [Commands → getProperty](../02-driver-api/commands.md#getpropertypropertyname-elementid).
 
 ## Wide UIA pattern coverage (25+)
 
@@ -55,7 +55,7 @@ Patterns wired up via either `getProperty('Pattern.Property')` (read) or `window
 
 Where a pattern call fails (e.g. an element doesn't expose `WindowPattern`), the driver translates the raw "Unsupported Pattern" PS error into a clean W3C error so test code gets actionable messages.
 
-See [Extensions → UIA Patterns](../reference/extensions.md#uia-patterns).
+See [Extensions → UIA Patterns](../02-driver-api/extensions.md#uia-patterns).
 
 ## RawView + element caching
 
@@ -76,7 +76,7 @@ driver.execute_script("windows: cacheRequest", [{
 # subsequent finds + reads use the configured cache
 ```
 
-See [Extensions → cacheRequest](../reference/extensions.md#cacherequest).
+See [Extensions → cacheRequest](../02-driver-api/extensions.md#cacherequest).
 
 ## Robust keyboard input
 
@@ -88,7 +88,7 @@ Keyboard input is the silent killer of cross-locale enterprise tests. This drive
 - **`SetFocus` failure fallback**: when the focus call fails (which happens on some custom controls), and the text is plain ASCII, falls back to `ValuePattern.SetValue`.
 - Modifier-release cleanup is wrapped in `try/finally` — a thrown PS error mid-keystroke doesn't leak a held key into the next test.
 
-See [Capabilities → Interaction](../reference/capabilities.md#interaction-capabilities) and [Commands → setValue](../reference/commands.md#setvaluevalue-elementid).
+See [Capabilities → Interaction](../02-driver-api/capabilities.md#interaction-capabilities) and [Commands → setValue](../02-driver-api/commands.md#setvaluevalue-elementid).
 
 ## Smooth pointer movement
 
@@ -110,7 +110,7 @@ The driver maintains **one PowerShell process per Appium session**, owned by the
 - **A `commandQueue: Promise` chain serialises I/O** so a test issuing concurrent calls can't race the PS process.
 - **Auto-restart** (1.1.9+): if the PS process dies mid-session (e.g. a UIA crash because some script killed `explorer.exe`), the next command transparently re-spawns it via `ensurePowerShellSession`. Stale element IDs surface as `NoSuchElementError` — correct behaviour. The user-visible failure mode "every command after a crash returns `PowerShell session is not available or closed`" no longer happens.
 
-See [Architecture → PowerShell session](../architecture/powershell-session.md) for the full lifecycle.
+See [Architecture → PowerShell session](../03-architecture/powershell-session.md) for the full lifecycle.
 
 ## App lifecycle control
 
@@ -127,7 +127,7 @@ Real enterprise apps misbehave on launch and shutdown. Capabilities to handle th
 | `app: "root"` | Target the whole desktop (taskbar, Start menu, multi-window scenarios) |
 | `app: "none"` | Start a session with no app — for ad-hoc PS scripts, system inspection |
 
-See [Capabilities → Application](../reference/capabilities.md#application-capabilities).
+See [Capabilities → Application](../02-driver-api/capabilities.md#application-capabilities).
 
 The fork's `attachToApplicationWindow` is **materially more robust** than upstream's:
 
@@ -145,7 +145,7 @@ For any setup, teardown, or operation the driver doesn't expose directly, `execu
 - **`prerun` / `postrun`** — capability-scoped scripts that run automatically before/after the session.
 - Requires Appium's `power_shell` insecure feature flag — enabled via `--allow-insecure power_shell` or `--relaxed-security`.
 
-See [Extensions → PowerShell Escape Hatch](../reference/extensions.md#powershell-escape-hatch).
+See [Extensions → PowerShell Escape Hatch](../02-driver-api/extensions.md#powershell-escape-hatch).
 
 ## Screen recording (x64-only)
 
@@ -153,7 +153,7 @@ See [Extensions → PowerShell Escape Hatch](../reference/extensions.md#powershe
 
 The recording stack (`ffmpeg-static`, `asyncbox`, `teen_process`) is in `optionalDependencies`, lazy-loaded inside `screen-recorder.ts`. **Why optional**: there's no prebuilt FFmpeg binary for Win-ARM64. On ARM64, omit the stack entirely; the driver loads cleanly and only `windows:startRecordingScreen` fails (with an actionable error message pointing at the missing dependency).
 
-See [Extensions → Screen Recording](../reference/extensions.md#screen-recording).
+See [Extensions → Screen Recording](../02-driver-api/extensions.md#screen-recording).
 
 ## Per-instance state isolation
 
@@ -180,6 +180,6 @@ To set expectations honestly:
 
 - [Overview](./overview.md) — what this driver is, fork rationale
 - [Comparison](./comparison.md) — vs upstream, vs `appium-windows-driver`, vs WinAppDriver
-- [Capabilities](../reference/capabilities.md) — every flag mentioned above
-- [Extensions](../reference/extensions.md) — every extension command mentioned above
-- [Finding Elements](../reference/finding-elements.md) — XPath, locator strategies, condition DSL
+- [Capabilities](../02-driver-api/capabilities.md) — every flag mentioned above
+- [Extensions](../02-driver-api/extensions.md) — every extension command mentioned above
+- [Finding Elements](../02-driver-api/finding-elements.md) — XPath, locator strategies, condition DSL

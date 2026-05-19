@@ -1,89 +1,72 @@
 # Appium NovaWindows2 Driver Documentation
 
-An [Appium](https://appium.io) driver for automating **Windows desktop applications** through Microsoft's UI Automation framework, backed by a persistent PowerShell session — no WinAppDriver, no Developer Mode, no extra services.
+An Appium driver for automating Windows desktop applications through Microsoft's UI Automation framework, backed by a persistent PowerShell session.
 
-Forked from [`AutomateThePlanet/appium-novawindows-driver`](https://github.com/AutomateThePlanet/appium-novawindows-driver) and focused on enterprise-application automation: deep XPath performance, RawView / hidden-element access, MSAA fallback for legacy controls, persistent-session reliability, robust keyboard input under non-US locales, optional screen recording.
+## Recommended reading order
 
-## Documentation map
+### 1. Introduction
 
-The docs are organized by audience and purpose.
-
-### 1. Introduction — *what this driver is, why it exists*
+Read these first for project context and product-level orientation.
 
 | Page | Description |
 |---|---|
-| [Overview](./introduction/overview.md) | Project purpose, three pain-points it solves, quick architecture sketch |
-| [Enterprise focus](./introduction/enterprise-focus.md) | Features pinned to enterprise-app concerns |
-| [Comparison](./introduction/comparison.md) | Vs upstream, vs `appium-windows-driver`, vs WinAppDriver |
+| [Index](./01-intro/index.md) | Entry page for the introduction section |
+| [Project specification](./01-intro/project-specification.md) | Normative specification for project scope, behavior, and architecture |
+| [Project overview](./01-intro/project-overview.md) | Project summary, feature inventory, repository layout, and tests |
+| [Overview](./01-intro/overview.md) | What the driver is, why it exists, and a quick architecture sketch |
+| [Enterprise focus](./01-intro/enterprise-focus.md) | Why this fork fits enterprise desktop automation |
+| [Comparison](./01-intro/comparison.md) | Comparison with upstream, appium-windows-driver, and WinAppDriver |
 
-### 2. Architecture — *how it's built*
+### 2. API
 
-| Page | Description |
-|---|---|
-| [Overview](./architecture/overview.md) | Three-layer model, request flows, design rationale |
-| [Components](./architecture/components.md) | Per-directory walkthrough of `lib/` |
-| [PowerShell session](./architecture/powershell-session.md) | Spawn flow, command queue, auto-restart, failure modes |
-| [API inventory](./architecture/api-inventory.md) | Function-level inventory of every module |
-
-### 3. Reference — *the API surface*
+Read these when you are ready to use the driver directly.
 
 | Page | Description |
 |---|---|
-| [Capabilities](./reference/capabilities.md) | All supported driver capabilities (`appium:` / `ms:` prefixed) |
-| [Finding Elements](./reference/finding-elements.md) | Locator strategies, XPath usage, UIA condition DSL |
-| [Commands](./reference/commands.md) | W3C-protocol commands — app/window, element, action sequences |
-| [Extensions](./reference/extensions.md) | `windows:*` extension commands, PowerShell escape hatch, screen recording |
-| [Error codes](./reference/error-codes.md) | WebDriverException → driver cause map |
+| [Capabilities](./02-api/capabilities.md) | Supported capabilities and validation rules |
+| [Finding elements](./02-api/finding-elements.md) | Locator strategies, XPath usage, and the UIA condition DSL |
+| [Commands](./02-api/commands.md) | W3C commands exposed by the driver |
+| [Extensions](./02-api/extensions.md) | windows:* extension commands and the PowerShell escape hatch |
+| [Error codes](./02-api/error-codes.md) | Driver-specific error reference |
 
-### 4. Development — *building, deploying, testing the driver*
+### 3. Architecture
 
-| Page | Description |
-|---|---|
-| [Build](./development/build.md) | Local clone, install, build, source layout |
-| [Deploy](./development/deploy.md) | `build_deploy_restart.ps1` walkthrough, flags, troubleshooting |
-| [Testing](./development/testing.md) | Unit / smoke / E2E test layers, conventions |
-| [Release process](./development/release-process.md) | Pre-publish checklist for npm releases |
-
-### Engineering tracking
+Read these after the API if you want to understand internals.
 
 | Page | Description |
 |---|---|
-| [Code review tracker](./code-review/) | Static-review findings + fix status per release |
-| [Releases](./releases/) | Per-version detailed change notes |
+| [Overview](./03-architecture-core/overview.md) | Three-layer model, flows, and design rationale |
+| [Components](./03-architecture-core/components.md) | Walkthrough of the major modules |
+| [PowerShell session](./03-architecture-core/powershell-session.md) | Persistent session lifecycle, failure modes, and auto-restart |
+| [API inventory](./03-architecture-core/api-inventory.md) | Function-level inventory of the codebase |
 
-## Quick Start
+### 4. Development
 
-```js
-import { remote } from 'webdriverio';
+Use these when building, deploying, testing, or reviewing changes.
 
-const driver = await remote({
-  hostname: 'localhost',
-  port: 4723,
-  capabilities: {
-    platformName: 'Windows',
-    'appium:app': 'C:\\Windows\\System32\\notepad.exe',
-    'appium:automationName': 'NovaWindows2',
-  },
-});
+| Page | Description |
+|---|---|
+| [Build](./04-dev/build.md) | Clone, install, build, and source layout |
+| [Deploy](./04-dev/deploy.md) | Deployment workflow and troubleshooting |
+| [Testing](./04-dev/testing.md) | Unit, E2E, and smoke testing guidance |
+| [Release process](./04-dev/release-process.md) | Pre-publish checklist and release flow |
+| [Design review](./04-dev/design-review-stable.md) | Stability-oriented design review notes |
+| [Deep architecture review](./04-dev/deep-architecture-review.md) | Internal review notes |
+| [Stable readiness review](./04-dev/stable-readiness-review.md) | Readiness checklist and findings |
+| [Phase 2 stable plan](./04-dev/phase-2-stable-plan.md) | Follow-up implementation plan |
 
-const editField = await driver.$('//Edit');
-await editField.setValue('Hello, World!');
-await driver.deleteSession();
-```
+### 5. Maintenance
 
-## Requirements
+Use these for release history, review tracking, and maintenance records.
 
-- **OS**: Windows 10 / 11 / Server 2019+ / 2022 / 2025 (x64 + ARM64)
-- **Appium**: v3.x (peer dep)
-- **Node.js**: v18+
-- **PowerShell**: 5.1+ (ships with Windows)
+| Page | Description |
+|---|---|
+| [Index](./05-maintenance/index.md) | Release notes and code review records |
 
-## Installation
+### 6. Testing notes
 
-```bash
-npm install appium-novawindows2-driver
-# or register it as an Appium driver:
-appium driver install --source=npm appium-novawindows2-driver
-```
+Use these for exploratory testing notes, plans, and defect records.
 
-> **Note (ARM64):** Screen recording (`ffmpeg-static`, `asyncbox`, `teen_process`) is in `optionalDependencies` because no prebuilt FFmpeg binary exists for Win-ARM64. The driver itself loads cleanly on ARM64; only the recording calls fail with an actionable error if the optional stack isn't installed.
+| Page | Description |
+|---|---|
+| [Index](./06-testing-notes/index.md) | Test plans, exploratory notes, and defect records |

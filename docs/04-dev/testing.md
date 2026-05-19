@@ -68,7 +68,7 @@ expect(commands[1]).to.contain('InvokePattern');   // commands[0] is the cache c
 const { mock } = makeMock({ responses: ['False', 'True'] });   // 'False' → cache hit, then real response
 ```
 
-This convention is captured in `tests/unit/extension.spec.ts` and was the source of test breakage during the [code-review fixes for #5](../code-review/2026-05-08.md).
+This convention is captured in `tests/unit/extension.spec.ts` and was the source of test breakage during the [code-review fixes for #5](../05-release-and-maintenance/2026-05-08.md).
 
 ### Adding a new unit test
 

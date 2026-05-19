@@ -39,7 +39,7 @@ Where every Appium-protocol method actually lives. One file per topic. The `inde
 | `actions.ts` | W3C Action sequences — `performActions`, `releaseActions`, plus internal `handleKeyAction`, `handleMousePointerActionSequence`, etc. |
 | `app.ts` | Window/app lifecycle — `getPageSource`, `getScreenshot`, `getWindowRect`, `getWindowHandle(s)`, `setWindow`, `changeRootElement`, `attachToApplicationWindow`, `title`, `maximize/minimizeWindow`, `back`/`forward`, `closeApp`, `launchApp`, `setWindowRect` |
 | `element.ts` | Element-level ops — `click`, `setValue`, `clear`, `getText`, `getName`, `getProperty`, `getAttribute` (deprecated), `getElementRect`, `elementDisplayed/Selected/Enabled`, `active`, `getElementScreenshot` |
-| `extension.ts` | All `windows:*` extension commands — see [Extensions](../reference/extensions.md). Routes via the `EXTENSION_COMMANDS` registry. ~950 LOC, the largest file in the project |
+| `extension.ts` | All `windows:*` extension commands — see [Extensions](../02-driver-api/extensions.md). Routes via the `EXTENSION_COMMANDS` registry. ~950 LOC, the largest file in the project |
 | `powershell.ts` | The persistent PS session itself — `sendPowerShellCommand`, `sendIsolatedPowerShellCommand`, `startPowerShellSession`, `terminatePowerShellSession`, `ensurePowerShellSession` (auto-restart). See [PowerShell session](./powershell-session.md) |
 | `screen-recorder.ts` | FFmpeg-based screen recording — `ScreenRecorder` class, `startRecordingScreen`, `stopRecordingScreen`, `uploadRecordedMedia`. Lazy-loads `asyncbox` + `teen_process` so the driver loads on hosts without the recording stack (Win-ARM64 in particular) |
 | `device.ts` | `getDeviceTime` |
@@ -267,7 +267,7 @@ Two frozen objects used across the codebase:
 
 ## `lib/constraints.ts` — capability validation
 
-Single export: a `Constraints` object that Appium's base driver uses to validate capabilities. Lists every supported `appium:` and `ms:` capability with its type, allowed values, and presence rule. See [Capabilities](../reference/capabilities.md) for the user-facing view.
+Single export: a `Constraints` object that Appium's base driver uses to validate capabilities. Lists every supported `appium:` and `ms:` capability with its type, allowed values, and presence rule. See [Capabilities](../02-driver-api/capabilities.md) for the user-facing view.
 
 ## `lib/constants.ts`
 

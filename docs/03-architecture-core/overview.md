@@ -246,5 +246,5 @@ If the PS process dies mid-session (UIA crash, killed by user script, OOM), the 
 | Per-module breakdown of `lib/` | [Components](./components.md) |
 | The persistent PS process — spawn, queue, auto-restart, failure modes | [PowerShell session](./powershell-session.md) |
 | Function-by-function inventory | [API inventory](./api-inventory.md) |
-| Locator strategies + XPath | [Finding Elements](../reference/finding-elements.md) |
-| Capabilities | [Capabilities](../reference/capabilities.md) |
+| Locator strategies + XPath | [Finding Elements](../02-driver-api/finding-elements.md) |
+| Capabilities | [Capabilities](../02-driver-api/capabilities.md) |

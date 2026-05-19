@@ -752,7 +752,7 @@ These extensions accept user-controlled string input that gets interpolated into
 |---|---|
 | `windows: cacheRequest` | `treeFilter` parsed via the [DSL](./finding-elements.md#the--windows-uiautomation-selector-dsl). Malformed input → `InvalidArgumentError` |
 | `windows: setProcessForeground` | `process` name is interpolated into a `Get-Process -Name '...'` call. Use safe characters only |
-| `pushFile` (in `commands.md`) | `data` validated as base64 since 1.1.9. `path` quotes single quotes (`'` → `''`). Closes a PS-injection vector — see [code-review #4](../code-review/2026-05-08.md) |
+| `pushFile` (in `commands.md`) | `data` validated as base64 since 1.1.9. `path` quotes single quotes (`'` → `''`). Closes a PS-injection vector — see [code-review #4](../05-release-and-maintenance/2026-05-08.md) |
 
 If you're driving the driver from a context where extension args themselves are untrusted (e.g. accepting test scripts from end users), favour `appium:isolatedScriptExecution: true` for `powerShell` calls, and never pass untrusted strings through `windows: cacheRequest`'s `treeFilter`.
 
@@ -792,5 +792,5 @@ Always via the extensions — there's no W3C standard for screen recording.
 
 - [Commands](./commands.md) — W3C-standard commands (the safer alternative when there's overlap)
 - [Capabilities → PowerShell](./capabilities.md#powershell-capabilities) — `isolatedScriptExecution`, `powerShellCommandTimeout`
-- [Architecture → PowerShell session](../architecture/powershell-session.md) — how `powershell` calls actually run
+- [Architecture → PowerShell session](../03-architecture/powershell-session.md) — how `powershell` calls actually run
 - [Error codes](./error-codes.md) — what `UnknownError` from a `windows:*` command actually means

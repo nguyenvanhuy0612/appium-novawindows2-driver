@@ -97,7 +97,7 @@ Only `build/` ships to npm — see [`package.json`](../../package.json) `files` 
 | `tests/all_e2e/` | Broader E2E coverage organised by feature area |
 | `scripts/local/` | Local automation: deploy script, log puller |
 
-For a function-level inventory see [`docs/architecture/api-inventory.md`](../architecture/api-inventory.md).
+For a function-level inventory see [`docs/03-architecture-core/api-inventory.md`](../03-architecture-core/api-inventory.md).
 
 ## Common errors
 

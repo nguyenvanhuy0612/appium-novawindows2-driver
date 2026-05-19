@@ -74,7 +74,7 @@ Key properties of this design:
 - **Native calls via koffi** for things UIA can't reach: DPI awareness, `SendInput`, `EnumWindows`. No N-API addons; nothing to compile.
 - **`Win32Helper`** (a small embedded C# class) is compiled at runtime inside the PS session for MSAA fallback and window-management primitives — no external DLL.
 
-For the full layered picture, see [Architecture / Overview](../architecture/overview.md). For per-module breakdowns, see [Architecture / Components](../architecture/components.md).
+For the full layered picture, see [Architecture / Overview](../03-architecture/overview.md). For per-module breakdowns, see [Architecture / Components](../03-architecture/components.md).
 
 ## Fork rationale
 
@@ -94,6 +94,6 @@ The fork tracks upstream releases — see [Comparison](./comparison.md) for what
 |---|---|
 | See what makes this driver suited for enterprise-grade testing | [Enterprise focus](./enterprise-focus.md) |
 | Compare against upstream / `appium-windows-driver` / WinAppDriver | [Comparison](./comparison.md) |
-| Understand the codebase | [Architecture](../architecture/overview.md) |
-| Use the driver — capabilities, locators, commands | [Capabilities](../reference/capabilities.md), [Finding Elements](../reference/finding-elements.md), [Commands](../reference/commands.md), [Extensions](../reference/extensions.md) |
-| Build / deploy / test it | [Build](../development/build.md), [Deploy](../development/deploy.md), [Testing](../development/testing.md) |
+| Understand the codebase | [Architecture](../03-architecture/overview.md) |
+| Use the driver — capabilities, locators, commands | [Capabilities](../02-driver-api/capabilities.md), [Finding Elements](../02-driver-api/finding-elements.md), [Commands](../02-driver-api/commands.md), [Extensions](../02-driver-api/extensions.md) |
+| Build / deploy / test it | [Build](../04-development/build.md), [Deploy](../04-development/deploy.md), [Testing](../04-development/testing.md) |

@@ -59,7 +59,7 @@ A capability, command argument, or constructor input failed validation.
 | Bad selector for find strategy | Unknown strategy passed to `findElOrEls` (`driver.ts:174`) |
 | `setWindowRect` with negative dimensions | `width` or `height` < 0 (`app.ts:380,383`) |
 | `launchApp` with no `app` cap | Session was started without `app`; nothing to launch (`app.ts:367`) |
-| `pushFile` payload not base64 | Falls outside `[A-Za-z0-9+/=\s]` (`file.ts:10`) — security hardening, see [code-review #4](../code-review/2026-05-08.md) |
+| `pushFile` payload not base64 | Falls outside `[A-Za-z0-9+/=\s]` (`file.ts:10`) — security hardening, see [code-review #4](../05-release-and-maintenance/2026-05-08.md) |
 | Bad action sequence | Missing required field on a key/pointer/wheel action (`actions.ts:36,89,108,152`) |
 | `windows: cacheRequest` with empty payload | At least one of `treeFilter` / `treeScope` / `automationElementMode` required (`extension.ts:257`) |
 | `windows: cacheRequest` with bad enum | Unknown `treeScope` (e.g. `"NotARealScope"`) or `automationElementMode` (`extension.ts:283,294`) |
@@ -84,7 +84,7 @@ A capability, command argument, or constructor input failed validation.
 
 - **For capability errors**: validate caps client-side before `createSession`. The full constraints map is in `lib/constraints.ts`.
 - **For argument errors**: read the message — it almost always names the missing/wrong field.
-- **For type mismatches in the PS DSL**: you're constructing a `PSObject` / `Condition` directly (rare from test code; common when extending the driver). Match the constructor signature shown in [API inventory](../architecture/api-inventory.md).
+- **For type mismatches in the PS DSL**: you're constructing a `PSObject` / `Condition` directly (rare from test code; common when extending the driver). Match the constructor signature shown in [API inventory](../03-architecture/api-inventory.md).
 
 ### `InvalidSelectorError`
 
@@ -114,8 +114,8 @@ Catch-all for failures from the PowerShell or Win32 layer.
 | Trigger | Cause | Fix |
 |---|---|---|
 | `PowerShell session is not available or closed` | PS process exited and auto-restart hasn't kicked in yet (or failed) | Should self-heal. If persistent, check the appium log for the actual exit cause |
-| `Failed to write to PowerShell: ...` | EPIPE on `stdin.write` — PS process died mid-write | Auto-restart will kick in for the next command. See [PowerShell session](../architecture/powershell-session.md#failure-modes-real-incidents) |
-| `[PowerShell Error] Exited with code N (0xHEX). stderr: ...` | PS process exited unexpectedly | Stderr is included. Common case: code 5 (`ACCESS_DENIED`) after Shell.Application.Quit + Invoke-Item — see [PS session #2](../architecture/powershell-session.md#shell-application-quit-+-invoke-item-+-uia-query-cascade---fixed-by-auto-restart) |
+| `Failed to write to PowerShell: ...` | EPIPE on `stdin.write` — PS process died mid-write | Auto-restart will kick in for the next command. See [PowerShell session](../03-architecture/powershell-session.md#failure-modes-real-incidents) |
+| `[PowerShell Error] Exited with code N (0xHEX). stderr: ...` | PS process exited unexpectedly | Stderr is included. Common case: code 5 (`ACCESS_DENIED`) after Shell.Application.Quit + Invoke-Item — see [PS session #2](../03-architecture/powershell-session.md#shell-application-quit-+-invoke-item-+-uia-query-cascade---fixed-by-auto-restart) |
 | Stderr from any in-session PS command | Script wrote to stderr or threw | The thrown message is included verbatim. Decode the original PS via `decodePwsh` for debugging |
 | `Failed to locate top level window with that window handle` | `appTopLevelWindow` HWND doesn't match any window | Get current handles via `getWindowHandles()` |
 | `Failed to locate window of the app` | `attachToApplicationWindow` exhausted retries — app didn't spawn a visible window in time | Bump `ms:waitForAppLaunch`, or check the app actually launches manually |
@@ -182,6 +182,6 @@ For live debugging, `-Follow` streams the log:
 ## See also
 
 - [Finding Elements → troubleshooting](./finding-elements.md#why-cant-i-find-this-element--troubleshooting) — `NoSuchElementError` decision tree
-- [PowerShell session → failure modes](../architecture/powershell-session.md#failure-modes-real-incidents) — how the session handles UIA crashes
+- [PowerShell session → failure modes](../03-architecture/powershell-session.md#failure-modes-real-incidents) — how the session handles UIA crashes
 - [Capabilities](./capabilities.md) — every capability and its validation rules
-- [Code review tracker](../code-review/2026-05-08.md) — known issues and fix history
+- [Code review tracker](../05-release-and-maintenance/2026-05-08.md) — known issues and fix history

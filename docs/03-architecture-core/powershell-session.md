@@ -299,7 +299,7 @@ This is also the design pattern for any future native-binary-bearing dep — kee
 
 **Trigger**: `appium driver install --source=local <unpacked-tarball-dir>` registers the path with Appium but does NOT run `npm install` for the package's deps. If you didn't run `npm install --omit=dev` inside the unpacked dir first, the loaded driver has no `node_modules`.
 
-**Fix**: the deploy script's [step 6](../development/deploy.md#6-npm-install---omitdev) was added precisely for this — runs `npm install --omit=dev` before the `--source=local` registration. If you're installing manually outside the script, do it yourself:
+**Fix**: the deploy script's [step 6](../04-development/deploy.md#6-npm-install---omitdev) was added precisely for this — runs `npm install --omit=dev` before the `--source=local` registration. If you're installing manually outside the script, do it yourself:
 
 ```powershell
 cd C:/temp/unpacked-tarball
@@ -311,6 +311,6 @@ appium driver install --source=local C:/temp/unpacked-tarball
 
 - [Architecture overview](./overview.md) — how the PS session fits with the rest
 - [Components](./components.md) — `lib/commands/powershell.ts` summary in context
-- [Capabilities](../reference/capabilities.md) — `appium:powerShellCommandTimeout`, `isolatedScriptExecution`, `prerun`/`postrun`
-- [Deploy](../development/deploy.md) — installing the driver, troubleshooting EBUSY / install failures
-- [Code review tracker](../code-review/2026-05-08.md) — finding #21 (auto-restart) and #22 (asyncbox/teen_process optional)
+- [Capabilities](../02-driver-api/capabilities.md) — `appium:powerShellCommandTimeout`, `isolatedScriptExecution`, `prerun`/`postrun`
+- [Deploy](../04-development/deploy.md) — installing the driver, troubleshooting EBUSY / install failures
+- [Code review tracker](../05-release-and-maintenance/2026-05-08.md) — finding #21 (auto-restart) and #22 (asyncbox/teen_process optional)

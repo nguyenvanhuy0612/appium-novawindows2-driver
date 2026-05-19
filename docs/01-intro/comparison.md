@@ -52,7 +52,7 @@ Some upstream features were deliberately not merged:
 | **Upstream's simpler `attachToApplicationWindow`** (1.3.1 / 1.4.0) | Adopting it would regress the fork's multi-PID grace-period logic. |
 | **Stderr-only UTF-8 fix** (1.3.1) | The fork already pins both `stdout` and `stderr` UTF-8 at both Node and PS sides, plus `-NoProfile`. Already strictly better. |
 
-For per-version detail of what's been merged, see [`docs/project-overview.md`](../project-overview.md) §10 and [`docs/releases/`](../releases/).
+For per-version detail of what's been merged, see [`project-overview.md`](./project-overview.md) §10 and [`05-release-and-maintenance/`](../05-release-and-maintenance/).
 
 ### When to choose upstream over this fork
 
@@ -80,7 +80,7 @@ For everything else — especially deep, complex, mixed-stack enterprise UIs —
 
 ### What changed in the migration
 
-Capability changes a test config typically needs (see [Capabilities](../reference/capabilities.md) for the full list):
+Capability changes a test config typically needs (see [Capabilities](../02-driver-api/capabilities.md) for the full list):
 
 ```json
 {
@@ -136,5 +136,5 @@ If you're using WinAppDriver today, the migration story is the same as `appium-w
 
 - [Project Overview](./overview.md) — what this driver is and why it exists
 - [Enterprise Focus](./enterprise-focus.md) — feature-by-feature, pinned to capabilities/extensions
-- [`docs/project-overview.md`](../project-overview.md) §9–10 — full per-version upstream-merge log
-- [`docs/releases/`](../releases/) — what landed in each release
+- [`project-overview.md`](./project-overview.md) §9–10 — full per-version upstream-merge log
+- [`05-release-and-maintenance/`](../05-release-and-maintenance/) — what landed in each release

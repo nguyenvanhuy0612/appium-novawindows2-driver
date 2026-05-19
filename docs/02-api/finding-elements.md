@@ -484,5 +484,5 @@ That's the rawest possible view of what UIA sees for a given element.
 - [Capabilities](./capabilities.md) — `convertAbsoluteXPathToRelativeFromElement`, `includeContextElementInSearch`, `powerShellCommandTimeout`
 - [Commands → getProperty](./commands.md#getpropertypropertyname-elementid) — reading element attributes after a find
 - [Extensions → cacheRequest](./extensions.md#cacherequest) — switching to RawView
-- [Architecture overview](../architecture/overview.md#find-element-flow) — the request flow under the hood
+- [Architecture overview](../03-architecture/overview.md#find-element-flow) — the request flow under the hood
 - [Error codes](./error-codes.md) — how `NoSuchElementError` and `InvalidSelectorError` are surfaced

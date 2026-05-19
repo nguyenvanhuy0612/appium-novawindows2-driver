@@ -17,13 +17,9 @@ deliberate choice to pause automated CI/release.
 ## Limitations these workflows had
 
 If/when you re-enable, keep in mind the gaps the previous reviews flagged
-(see [`docs/development/stable-readiness-review.md` §5](../../docs/development/stable-readiness-review.md#5-builddeployrelease-assessment)):
+(see [`docs/04-dev/stable-readiness-review.md` §5](../../docs/04-dev/stable-readiness-review.md#5-builddeployrelease-assessment)):
 
-- **`npm test` was NOT run** — only lint and build. Unit-test regressions could merge silently.
-- **E2E tests were NOT run** — would need a `windows-latest` job with Appium installed and a real PowerShell process running.
-- **No PSScriptAnalyzer** — the ~1,400 LOC of embedded PowerShell strings across `lib/**/*.ts` had zero static checking. Root cause of the 1.1.11 → 1.1.12 hot-fix.
-
-[`docs/development/phase-2-stable-plan.md`](../../docs/development/phase-2-stable-plan.md)
+[`docs/04-dev/phase-2-stable-plan.md`](../../docs/04-dev/phase-2-stable-plan.md)
 §Day 1 has concrete steps for addressing those gaps if/when CI is re-enabled.
 
 ## How to re-enable
