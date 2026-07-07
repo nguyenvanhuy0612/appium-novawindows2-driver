@@ -15,7 +15,7 @@ import {
     TreeScope,
     TrueCondition,
 } from '../powershell';
-import { W3C_ELEMENT_KEY, errors } from '@appium/base-driver';
+import { W3C_ELEMENT_KEY, errors } from 'appium/driver';
 import { mouseDown, mouseMoveAbsolute, mouseUp } from '../winapi/user32';
 import { Key } from '../enums';
 import { parseRectJson, sleep } from '../util';

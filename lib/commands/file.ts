@@ -1,4 +1,4 @@
-import { errors } from '@appium/base-driver';
+import { errors } from 'appium/driver';
 import { NovaWindows2Driver } from '../driver';
 
 const BASE64_REGEX = /^[A-Za-z0-9+/=\s]*$/;

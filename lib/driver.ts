@@ -1,5 +1,5 @@
 import { ChildProcessWithoutNullStreams } from 'node:child_process';
-import { BaseDriver, W3C_ELEMENT_KEY, errors } from '@appium/base-driver';
+import { BaseDriver, W3C_ELEMENT_KEY, errors } from 'appium/driver';
 import { system } from 'appium/support';
 import commands from './commands';
 import { DEFAULT_POWERSHELL_COMMAND_TIMEOUT_MS } from './commands/powershell';

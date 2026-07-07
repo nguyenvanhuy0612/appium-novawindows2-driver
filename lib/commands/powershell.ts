@@ -1,7 +1,7 @@
 import { spawn, ChildProcessWithoutNullStreams } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { NovaWindows2Driver } from '../driver';
-import { errors } from '@appium/base-driver';
+import { errors } from 'appium/driver';
 import { FIND_CHILDREN_RECURSIVELY, PAGE_SOURCE, FIND_DESCENDANTS_FUNCTIONS } from './functions';
 import { WIN32_HELPER_SCRIPT } from '../powershell/win32';
 import { decodePwsh } from '../powershell/core';

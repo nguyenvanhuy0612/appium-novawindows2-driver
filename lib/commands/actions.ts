@@ -10,7 +10,7 @@ import {
     WheelActionSequence,
 } from '@appium/types';
 
-import { W3C_ELEMENT_KEY, errors } from '@appium/base-driver';
+import { W3C_ELEMENT_KEY, errors } from 'appium/driver';
 import { NovaWindows2Driver } from '../driver';
 import { keyDown, keyUp, mouseMoveRelative, mouseMoveAbsolute, mouseDown, mouseUp, mouseScroll } from '../winapi/user32';
 import { parseRectJson, sleep } from '../util';
