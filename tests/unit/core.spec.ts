@@ -1,5 +1,5 @@
 import { expect } from 'chai';
-import { PSObject, decodePwsh, pwsh, pwsh$ } from '../../lib/powershell/core';
+import { PSObject, decodePwsh, formatPwshForLog, pwsh, pwsh$ } from '../../lib/powershell/core';
 
 // Notes on round-trip behavior:
 //   * `pwsh`/`pwsh$` wrap the script in an outer parenthesised envelope:
@@ -77,6 +77,42 @@ describe('powershell/core', () => {
             // Within btoa's Latin-1 range — real-world PS scripts are ASCII.
             const cmd = pwsh`Write-Output "hello, world!"`;
             expect(decodePwsh(cmd)).to.equal('(Write-Output "hello, world!")');
+        });
+    });
+
+    describe('formatPwshForLog (compact single-line log form)', () => {
+        it('collapses a multi-line script into a single line', () => {
+            const cmd = pwsh`
+                $p = Get-Process
+                $p | Select-Object Name
+            `;
+            const out = formatPwshForLog(cmd);
+            expect(out).to.not.contain('\n');
+            expect(out).to.not.contain('\r');
+            expect(out).to.contain('$p = Get-Process');
+            expect(out).to.contain('Select-Object Name');
+        });
+
+        it('collapses runs of whitespace to a single space and trims', () => {
+            expect(formatPwshForLog('  a\n\n   b\t c  ')).to.equal('a b c');
+        });
+
+        it('truncates past max with a "(+N chars)" tail', () => {
+            const long = 'x'.repeat(300);
+            const out = formatPwshForLog(long, 200);
+            expect(out).to.equal(`${'x'.repeat(200)}… (+100 chars)`);
+        });
+
+        it('leaves short commands unchanged (no ellipsis)', () => {
+            expect(formatPwshForLog('Get-Process')).to.equal('Get-Process');
+            expect(formatPwshForLog('')).to.equal('');
+        });
+
+        it('decodes the base64 sandwich before compacting', () => {
+            const cmd = pwsh`Get-Process`;
+            const out = formatPwshForLog(cmd);
+            expect(out).to.not.contain('FromBase64String');
+            expect(out).to.contain('Get-Process');
         });
     });
 

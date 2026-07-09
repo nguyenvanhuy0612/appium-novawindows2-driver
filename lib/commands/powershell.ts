@@ -4,7 +4,7 @@ import { NovaWindows2Driver } from '../driver';
 import { errors } from 'appium/driver';
 import { FIND_CHILDREN_RECURSIVELY, PAGE_SOURCE, FIND_DESCENDANTS_FUNCTIONS } from './functions';
 import { WIN32_HELPER_SCRIPT } from '../powershell/win32';
-import { decodePwsh } from '../powershell/core';
+import { formatPwshForLog } from '../powershell/core';
 
 const SET_UTF8_ENCODING = /* ps1 */ `$OutputEncoding = [Console]::OutputEncoding = [System.Text.Encoding]::UTF8`;
 const ADD_NECESSARY_ASSEMBLIES = /* ps1 */ `
@@ -251,12 +251,12 @@ function waitForCommandCompletion(
             const stdoutText = stripMarker(ctx.stdout).trim();
 
             const elapsedMs = Date.now() - startedAt;
-            // Full decoded command in logs (was truncated at 80 chars of the
-            // base64-wrapped form, which produced uninformative
-            // `(Invoke-Expression -Command ([System.Text.Encoding]::UTF8...…`
-            // entries). decodePwsh unwraps the base64 sandwich back into the
-            // original PS source.
-            const shortCmd = decodePwsh(command);
+            // Compact single-line decoded command for logs. decodePwsh unwraps
+            // the base64 sandwich back into the original PS source; formatPwshForLog
+            // then collapses newlines/whitespace to one line and truncates, so a
+            // multi-line script (page source, xpath) logs as ONE capped line
+            // instead of dumping the whole block.
+            const shortCmd = formatPwshForLog(command);
 
             // Native-exe failure: our $LASTEXITCODE injection emitted
             // "[NativeExit] N" on stderr. ALWAYS a failure regardless of

@@ -50,3 +50,15 @@ export function decodePwsh(command: string): string {
     }
     return command;
 }
+
+/**
+ * Compact a (possibly base64-wrapped, multi-line) PS command into a single
+ * capped line for logs. decodePwsh unwraps the base64 sandwich, then every
+ * run of whitespace/newlines collapses to one space so a whole multi-line
+ * script logs as ONE line, truncated at `max` chars with a `(+N chars)` tail.
+ * For LOGGING ONLY — the executed command is untouched.
+ */
+export function formatPwshForLog(command: string, max = 200): string {
+    const flat = decodePwsh(command).replace(/\s+/g, ' ').trim();
+    return flat.length > max ? `${flat.slice(0, max)}… (+${flat.length - max} chars)` : flat;
+}
