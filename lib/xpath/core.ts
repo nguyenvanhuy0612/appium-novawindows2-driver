@@ -796,22 +796,70 @@ function flattenElementGroupsAndRemoveDuplicates(elements: AutomationElement[]):
     }, []);
 }
 
-function optimizeDoubleSlash(steps: StepNode[], includeContextElementInSearch: boolean): void {
+/** Does this expression mention position()/last() anywhere (so it depends on the per-parent node-set)? */
+function referencesPositionOrLast(node: ExprNode): boolean {
+    if (node.type === FUNCTION_CALL && (node.name === POSITION || node.name === LAST)) {
+        return true;
+    }
+    const anyNode = node as { lhs?: ExprNode; rhs?: ExprNode };
+    if (anyNode.lhs && referencesPositionOrLast(anyNode.lhs)) return true;
+    if (anyNode.rhs && referencesPositionOrLast(anyNode.rhs)) return true;
+    if (node.type === FUNCTION_CALL) {
+        for (const arg of node.args) {
+            if (referencesPositionOrLast(arg)) return true;
+        }
+    }
+    return false;
+}
+
+/**
+ * A predicate is "positional" when its truth depends on the node's index within the set:
+ * a bare number `[n]` (which means position()=n), or anything referencing position()/last()
+ * (`[last()]`, `[position()=1]`, `[position()>1]`, …). These force the `//Tag[n]` per-parent
+ * re-expansion; ordinary attribute/function filters do not.
+ */
+export function isPositionalPredicate(pred: ExprNode): boolean {
+    return pred.type === NUMBER || referencesPositionOrLast(pred);
+}
+
+export function optimizeDoubleSlash(steps: StepNode[], includeContextElementInSearch: boolean): void {
     for (let i = 0; i < steps.length - 1; i++) {
         // detect double slash: //element is the same as /descendant-or-self::node()/child::element
         if (steps[i].axis === DESCENDANT_OR_SELF && steps[i].test.type === NODE_TYPE_TEST && steps[i].predicates.length === 0 && steps[i + 1].axis === CHILD) {
+            const childStep = steps[i + 1];
             const includeSelf = steps.slice(0, i).every((step) => step.axis === SELF && step.test.type === NODE_TYPE_TEST && step.test.name === NODE) && includeContextElementInSearch;
-            const optimizedStep: StepNode = { axis: includeSelf ? DESCENDANT_OR_SELF : DESCENDANT, test: steps[i + 1].test, predicates: steps[i + 1].predicates };
-            if (steps[i + 1][OptimizeLastStep]) {
-                optimizedStep[OptimizeLastStep] = true;
-            }
-            const stepsToAdd: StepNode[] = [optimizedStep];
-            if (steps[i].predicates.some((predicate) => predicate.type === FUNCTION_CALL && (predicate.name === LAST || predicate.name === POSITION))) {
-                stepsToAdd.push({ axis: PARENT, test: { type: NODE_TYPE_TEST, name: 'node' }, predicates: [] }, steps[i + 1]);
-            }
+            const descendantAxis = includeSelf ? DESCENDANT_OR_SELF : DESCENDANT;
 
-            // mutates the original array by reference
-            steps.splice(i, 2, ...stepsToAdd);
+            // `//Tag[n]` is PER-PARENT in XPath 1.0 — the nth Tag of EACH parent, not the nth in the
+            // flattened descendant list. When the child step carries a positional predicate, re-expand to
+            //   descendant::Tag  (NO predicate — collect every matching Tag in the subtree)
+            //   parent::node()   (regroup the matches by their parent)
+            //   child::Tag[n]    (the position applies within each parent context; executeStep evaluates
+            //                     positions per context element)
+            // so `//Button[2]` selects the 2nd Button of every parent. Without a positional predicate the
+            // predicate is a per-element filter, so the cheaper single-step collapse is sound.
+            //
+            // NOTE: the previous implementation tested steps[i].predicates (the descendant-or-self step,
+            // which the guard above forces to be empty) and only matched FUNCTION_CALL last()/position() —
+            // so the re-expansion never fired and `//Tag[n]` indexed GLOBALLY. This checks the child step
+            // and covers the bare `[n]` literal form too.
+            if (childStep.predicates.some(isPositionalPredicate)) {
+                const descendantStep: StepNode = { axis: descendantAxis, test: childStep.test, predicates: [] };
+                const parentStep: StepNode = { axis: PARENT, test: { type: NODE_TYPE_TEST, name: NODE }, predicates: [] };
+                const rechildStep: StepNode = { axis: CHILD, test: childStep.test, predicates: childStep.predicates };
+                if (childStep[OptimizeLastStep]) {
+                    rechildStep[OptimizeLastStep] = true;
+                }
+                // mutates the original array by reference
+                steps.splice(i, 2, descendantStep, parentStep, rechildStep);
+            } else {
+                const optimizedStep: StepNode = { axis: descendantAxis, test: childStep.test, predicates: childStep.predicates };
+                if (childStep[OptimizeLastStep]) {
+                    optimizedStep[OptimizeLastStep] = true;
+                }
+                // mutates the original array by reference
+                steps.splice(i, 2, optimizedStep);
+            }
         }
     }
 }
