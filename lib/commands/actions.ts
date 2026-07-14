@@ -18,23 +18,82 @@ import { AutomationElement, FoundAutomationElement } from '../powershell';
 import { Key } from '../enums';
 
 export async function performActions(this: NovaWindows2Driver, actionSequences: ActionSequence[]): Promise<void> {
-    for (const actionSequence of actionSequences) {
-        switch (actionSequence.type) {
-            case 'key':
-                await this.handleKeyActionSequence(actionSequence);
-                break;
-            case 'wheel':
-                await this.handleWheelActionSequence(actionSequence);
-                break;
-            case 'pointer':
-                await this.handlePointerActionSequence(actionSequence);
-                break;
-            case 'none':
-                await this.handleNullActionSequence(actionSequence);
-                break;
-            default:
-                throw new errors.InvalidArgumentError();
+    // W3C actions are tick-synchronised: for each tick index i, the i-th action of EVERY input
+    // source begins together and the tick lasts as long as its slowest action. Dispatching each
+    // source to completion in turn (the previous behaviour) broke chords like Shift+Click — the
+    // key source ran keyDown -> keyUp before the pointer source ever pressed, so the modifier was
+    // already released by click time. Iterate tick-by-tick and run each tick's actions concurrently
+    // so a held modifier spans the pointer press in the same/later tick.
+    const tickCount = Math.max(0, ...actionSequences.map((seq) => seq.actions?.length ?? 0));
+    for (let tick = 0; tick < tickCount; tick++) {
+        const dispatches: Promise<void>[] = [];
+        for (const seq of actionSequences) {
+            const action = (seq.actions as any[])[tick];
+            if (action) {
+                dispatches.push(this.dispatchTickAction(seq, action));
+            }
         }
+        // The tick ends when its slowest action (a pause or a timed pointerMove) resolves.
+        await Promise.all(dispatches);
+    }
+};
+
+/**
+ * Dispatch a single input-source action for one tick of `performActions`.
+ *
+ * Synchronous leaves (keyDown/keyUp, pointerDown/Up, scroll) call into native
+ * SendInput immediately — they run in source order as each promise is created,
+ * before any `await`. Only timed actions (`pause`, a timed `pointerMove`) are
+ * actually awaited. Because a whole tick is awaited together via `Promise.all`,
+ * a modifier held down by the key source in tick N is still down when the
+ * pointer source presses in tick N (or a later tick) — which is what makes
+ * chords such as Shift+Click / Ctrl+Click behave correctly.
+ */
+export async function dispatchTickAction(this: NovaWindows2Driver, actionSequence: ActionSequence, action: any): Promise<void> {
+    switch (actionSequence.type) {
+        case 'key':
+            await this.handleKeyAction(action);
+            return;
+        case 'pointer':
+            switch (action.type) {
+                case 'pointerMove':
+                    await this.handleMouseMoveAction(action);
+                    return;
+                case 'pointerDown':
+                    mouseDown(action.button);
+                    return;
+                case 'pointerUp':
+                    mouseUp(action.button);
+                    return;
+                case 'pause':
+                    if (action.duration) {
+                        await sleep(action.duration);
+                    }
+                    return;
+                default:
+                    throw new errors.InvalidArgumentError();
+            }
+        case 'wheel':
+            switch (action.type) {
+                case 'scroll':
+                    await this.handleMouseMoveAction(action);
+                    mouseScroll(action.deltaX, action.deltaY);
+                    return;
+                case 'pause':
+                    if (action.duration) {
+                        await sleep(action.duration);
+                    }
+                    return;
+                default:
+                    throw new errors.InvalidArgumentError();
+            }
+        case 'none':
+            if (action.duration) {
+                await sleep(action.duration);
+            }
+            return;
+        default:
+            throw new errors.InvalidArgumentError();
     }
 };
 

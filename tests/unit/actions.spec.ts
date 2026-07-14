@@ -1,6 +1,7 @@
 import { expect } from 'chai';
 import { W3C_ELEMENT_KEY } from '@appium/base-driver';
 import {
+    dispatchTickAction,
     handleKeyActionSequence,
     handleMouseMoveAction,
     handleNullActionSequence,
@@ -47,55 +48,121 @@ function makeMock() {
     return { mock, calls };
 }
 
-describe('actions — performActions dispatch', () => {
-    it('routes `key` sequences to handleKeyActionSequence', async () => {
-        const { mock, calls } = makeMock();
+describe('actions — performActions tick-synchronised dispatch', () => {
+    // Record dispatchTickAction calls instead of hitting native input. This lets us
+    // assert cross-source interleaving (the whole point of the tick model) without
+    // pressing real keys / moving the real cursor.
+    function makeTickMock() {
+        const calls: Array<{ type: string, action: any }> = [];
+        const mock: any = {
+            caps: {},
+            keyboardState: { pressed: new Set<string>(), shift: false, ctrl: false, meta: false, alt: false },
+            log: { info: () => {}, debug: () => {}, warn: () => {}, error: () => {} },
+            dispatchTickAction: async (seq: any, action: any) => { calls.push({ type: seq.type, action }); },
+        };
+        return { mock, calls };
+    }
+
+    it('interleaves input sources tick-by-tick so a held modifier spans the pointer press', async () => {
+        const { mock, calls } = makeTickMock();
         await performActions.call(mock, [
-            { type: 'key', id: 'k', actions: [{ type: 'pause', duration: 0 } as any] },
+            { type: 'key', id: 'k', actions: [
+                { type: 'keyDown', value: 'SHIFT' },
+                { type: 'pause', duration: 0 },
+                { type: 'keyUp', value: 'SHIFT' },
+            ] },
+            { type: 'pointer', id: 'p', parameters: { pointerType: 'mouse' }, actions: [
+                { type: 'pause', duration: 0 },
+                { type: 'pointerDown', button: 2 },
+                { type: 'pause', duration: 0 },
+            ] },
         ] as any);
-        expect(calls.handleKeyActionSequence).to.have.length(1);
+        const order = calls.map((c) => `${c.type}:${c.action.type}${c.action.value ? `(${c.action.value})` : ''}`);
+        const iKeyDown = order.indexOf('key:keyDown(SHIFT)');
+        const iPointerDown = order.indexOf('pointer:pointerDown');
+        const iKeyUp = order.indexOf('key:keyUp(SHIFT)');
+        expect(iKeyDown).to.be.greaterThanOrEqual(0);
+        expect(iPointerDown, 'pointerDown after keyDown').to.be.greaterThan(iKeyDown);
+        // The regression: old code released SHIFT before the pointer ever pressed.
+        expect(iKeyUp, 'keyUp only AFTER the pointer press').to.be.greaterThan(iPointerDown);
+        expect(calls).to.have.length(6);
     });
 
-    it('routes `wheel` sequences to handleWheelActionSequence', async () => {
-        const { mock, calls } = makeMock();
+    it('dispatches every action across ragged-length sources', async () => {
+        const { mock, calls } = makeTickMock();
         await performActions.call(mock, [
-            { type: 'wheel', id: 'w', actions: [] },
+            { type: 'key', id: 'k', actions: [{ type: 'keyDown', value: 'a' }] },
+            { type: 'none', id: 'n', actions: [{ duration: 0 }, { duration: 0 }] },
         ] as any);
-        expect(calls.handleWheelActionSequence).to.have.length(1);
+        // tick0: key + none ; tick1: none only  => 3 dispatches total.
+        expect(calls).to.have.length(3);
     });
 
-    it('routes `pointer` sequences to handlePointerActionSequence', async () => {
-        const { mock, calls } = makeMock();
-        await performActions.call(mock, [
-            { type: 'pointer', id: 'p', actions: [], parameters: { pointerType: 'mouse' } },
-        ] as any);
-        expect(calls.handlePointerActionSequence).to.have.length(1);
+    it('is a no-op for empty input', async () => {
+        const { mock, calls } = makeTickMock();
+        await performActions.call(mock, [] as any);
+        expect(calls).to.have.length(0);
     });
 
-    it('routes `none` sequences to handleNullActionSequence', async () => {
-        const { mock, calls } = makeMock();
+    it('is a no-op when every source has an empty actions array', async () => {
+        const { mock, calls } = makeTickMock();
         await performActions.call(mock, [
-            { type: 'none', id: 'n', actions: [] },
-        ] as any);
-        expect(calls.handleNullActionSequence).to.have.length(1);
-    });
-
-    it('processes multiple sequences in order', async () => {
-        const { mock, calls } = makeMock();
-        await performActions.call(mock, [
-            { type: 'none', id: 'n', actions: [] },
             { type: 'key', id: 'k', actions: [] },
-            { type: 'wheel', id: 'w', actions: [] },
+            { type: 'pointer', id: 'p', actions: [] },
         ] as any);
-        expect(calls.handleNullActionSequence).to.have.length(1);
-        expect(calls.handleKeyActionSequence).to.have.length(1);
-        expect(calls.handleWheelActionSequence).to.have.length(1);
+        expect(calls).to.have.length(0);
+    });
+});
+
+describe('actions — dispatchTickAction routing & errors (native-free branches only)', () => {
+    // pointerDown/pointerUp/scroll call native user32 directly, so — like the rest
+    // of this file — we cover only the routing / pause / error branches here.
+    it('routes a key action to handleKeyAction', async () => {
+        const { mock, calls } = makeMock();
+        await dispatchTickAction.call(mock, { type: 'key' } as any, { type: 'keyDown', value: 'a' } as any);
+        expect(calls.handleKeyAction).to.have.length(1);
     });
 
-    it('rejects an unsupported action-sequence type', async () => {
+    it('routes pointerMove to handleMouseMoveAction', async () => {
+        const { mock, calls } = makeMock();
+        await dispatchTickAction.call(mock, { type: 'pointer' } as any, { type: 'pointerMove', x: 1, y: 2, duration: 0 } as any);
+        expect(calls.handleMouseMoveAction).to.have.length(1);
+    });
+
+    it('handles a pointer pause without native I/O', async () => {
+        const { mock } = makeMock();
+        await dispatchTickAction.call(mock, { type: 'pointer' } as any, { type: 'pause', duration: 0 } as any);
+    });
+
+    it('handles a none-source pause', async () => {
+        const { mock } = makeMock();
+        await dispatchTickAction.call(mock, { type: 'none' } as any, { duration: 0 } as any);
+    });
+
+    it('throws on an unsupported sequence type', async () => {
         const { mock } = makeMock();
         try {
-            await performActions.call(mock, [{ type: 'bogus' as any, id: 'b', actions: [] } as any]);
+            await dispatchTickAction.call(mock, { type: 'bogus' } as any, { type: 'pause', duration: 0 } as any);
+            expect.fail('should have thrown');
+        } catch (e: any) {
+            expect(e.name).to.equal('InvalidArgumentError');
+        }
+    });
+
+    it('throws on an unsupported pointer action type', async () => {
+        const { mock } = makeMock();
+        try {
+            await dispatchTickAction.call(mock, { type: 'pointer' } as any, { type: 'bogus' } as any);
+            expect.fail('should have thrown');
+        } catch (e: any) {
+            expect(e.name).to.equal('InvalidArgumentError');
+        }
+    });
+
+    it('throws on an unsupported wheel action type', async () => {
+        const { mock } = makeMock();
+        try {
+            await dispatchTickAction.call(mock, { type: 'wheel' } as any, { type: 'bogus' } as any);
             expect.fail('should have thrown');
         } catch (e: any) {
             expect(e.name).to.equal('InvalidArgumentError');

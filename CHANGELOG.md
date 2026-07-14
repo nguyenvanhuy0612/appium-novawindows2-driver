@@ -2,6 +2,16 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.1.25] (2026-07-14)
+
+### Bug Fixes
+
+* **W3C `performActions` was not tick-synchronised** (`lib/commands/actions.ts`): each input source's entire action list ran to completion before the next source, so chords issued via the W3C `/actions` endpoint (Selenium / webdriverio ActionChains) broke. For example `key_down(SHIFT).context_click().key_up(SHIFT)` ran the whole key source — keyDown SHIFT → keyUp SHIFT — before the pointer source ever pressed, so SHIFT was already released at click time and the OS saw a plain right-click.
+
+  Rewritten to the W3C **tick-synchronised** dispatch algorithm: for each tick index, the i-th action of every input source is dispatched together via `Promise.all`, and the tick lasts as long as its slowest action. Synchronous leaves (keyDown/keyUp, pointerDown/pointerUp, scroll) fire immediately in source order; only `pause` and a timed `pointerMove` are awaited — so a modifier held by the key source stays down across the pointer source's press in the same or a later tick. Per-action routing was extracted into a new `dispatchTickAction`. Single-source sequences (the vast majority) are unaffected; the `windows: click` extension path already held modifiers and is untouched.
+
+  Verified end-to-end on Windows 11: `ActionChains().key_down(SHIFT).context_click(el).key_up(SHIFT)` now opens the classic ("Show more options") context menu with third-party shell-extension entries, instead of the compact modern menu.
+
 ## [1.1.10] (2026-05-08)
 
 Hotfix release. **1.1.9 published to npm fails to load on a fresh `appium driver install`** with `Cannot find module 'asyncbox'`. Driver works locally (the dev `node_modules` tree happens to satisfy these via Appium's own deps) but installs from npm only get declared deps.
