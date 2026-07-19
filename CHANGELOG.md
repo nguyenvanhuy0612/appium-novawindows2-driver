@@ -2,6 +2,18 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.1.26] (2026-07-19)
+
+### Bug Fixes
+
+* **Coordinate-based clicks landed off-target on display-scaled hosts** (`lib/winapi/user32.ts`): on a host running at a non-100% display scale (measured on a 125% Windows-on-ARM host), every absolute pointer action (`click`, `hover`, `windows: clickAndDrag`, W3C `performActions` pointer moves) was placed at roughly `intended × (1 / scale)` — up and to the left of the target — so clicks missed the element entirely. Manual clicks were unaffected, which made it read like an app bug.
+
+  Two coordinate spaces disagreed under scaling: UIA `BoundingRectangle` / `ClickablePoint` are physical pixels, and `SendInput` + `MOUSEEVENTF_ABSOLUTE` map onto physical pixels, but `GetSystemMetrics(SM_CXSCREEN)` — the divisor in the absolute-move normalization — was returning a DPI-virtualized value because `setDpiAwareness()` only requested **System** DPI awareness (`SetProcessDPIAware`) and ran late (per session), after other user32 use. The scale factor didn't cancel, so every absolute move was off.
+
+  **Fixed** by (a) upgrading to **Per-Monitor-Aware-V2** at module load, with a fallback chain `SetProcessDpiAwarenessContext(PER_MONITOR_AWARE_V2)` → shcore `SetProcessDpiAwareness(PER_MONITOR)` → `SetProcessDPIAware()` (idempotent; applied before any DPI-dependent Win32/UIA call), and (b) normalizing absolute moves against the **virtual desktop** (`SM_*VIRTUALSCREEN`, origin subtracted) with `MOUSEEVENTF_VIRTUALDESK`, which also makes clicks on secondary monitors reachable. Verified: cursor-landing delta vs the UIA rect center is 0 px at 100% locally and correct on the 125% ARM host (a previously-missed "Manage…" click now lands and opens its dialog). See [`docs/04-dev/dpi-scaling-click-offset-fix-plan.md`](docs/04-dev/dpi-scaling-click-offset-fix-plan.md).
+
+* **`Win32Helper.FindChildWindow` 3-arg overload** (`lib/powershell/win32.ts`): added `FindChildWindow(hwndParent, hwndChildAfter, className)` so a `$null` window-name from PowerShell is passed to `FindWindowEx` as a real null pointer (matches any title) instead of being marshaled to an empty string (which only matches empty-titled windows). Mirrors the existing single-arg `FindWindowHandle(className)` fix.
+
 ## [1.1.25] (2026-07-14)
 
 ### Bug Fixes

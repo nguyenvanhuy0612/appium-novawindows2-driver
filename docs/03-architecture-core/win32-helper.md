@@ -19,6 +19,7 @@ Why a class instead of direct P/Invoke per test: every `Add-Type` call compiles 
 | `FindWindowHandle(className)` | `IntPtr` | Class-only lookup. Use this from PowerShell when you don't care about the window name — `[Win32Helper]::FindWindowHandle('Progman')`. The two-arg overload with `$null` for `windowName` does NOT work from PS due to a string-marshaling quirk; this overload uses real C# `null` internally. |
 | `FindWindowByName(name, class, timeoutMs, pollMs)` | `IntPtr` | Polling variant — keeps retrying for up to `timeoutMs`. Use when the window may not exist yet. |
 | `FindChildWindow(hwndParent, hwndChildAfter, class, name)` | `IntPtr` | Find a child window. Pass `IntPtr.Zero` for the parent to start at the desktop. |
+| `FindChildWindow(hwndParent, hwndChildAfter, class)` | `IntPtr` | Class-only variant — same `$null`-marshaling quirk as `FindWindowHandle`: passing `$null` for `name` from PS matches only empty-titled windows, so use this overload instead. With `hwndParent = IntPtr.Zero` it enumerates top-level windows of a class (`hwndChildAfter` as cursor), e.g. all `CabinetWClass` Explorer windows. |
 | `GetDesktop()` | `IntPtr` | Desktop window — root of the whole window tree. |
 | `GetForeground()` | `IntPtr` | Currently focused window. |
 | `GetActive()` | `IntPtr` | Active window of the calling thread (not necessarily foreground). |

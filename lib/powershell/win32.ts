@@ -479,6 +479,18 @@ public static class Win32Helper {
         return FindWindowEx(hwndParent, hwndChildAfter, className, windowName);
     }
 
+    /// <summary>
+    /// FindWindowEx by class name only. Use this from PowerShell because passing
+    /// $null to the four-arg overload's windowName parameter gets marshaled as
+    /// an empty string, not a null pointer, so it only matches windows with an
+    /// empty title. This overload calls FindWindowEx(..., null) in C#, where
+    /// null is real null and matches any window of the class. Pass IntPtr.Zero
+    /// for hwndParent to enumerate top-level windows (hwndChildAfter as cursor).
+    /// </summary>
+    public static IntPtr FindChildWindow(IntPtr hwndParent, IntPtr hwndChildAfter, string className) {
+        return FindWindowEx(hwndParent, hwndChildAfter, className, null);
+    }
+
     /// <summary>Desktop window handle (root of the window tree).</summary>
     public static IntPtr GetDesktop() {
         return GetDesktopWindow();

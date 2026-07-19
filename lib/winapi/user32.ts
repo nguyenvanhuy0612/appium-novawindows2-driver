@@ -292,6 +292,17 @@ type EnumWindowsProc = (hWnd: HWND, lParam: LPARAM) => BOOL;
 const SendInput = user32.func(/* c */ `unsigned int __stdcall SendInput(unsigned int cInputs, INPUT *pInputs, int cbSize)`) as (cInputs: number, pInouts: Event[], cbSize: number) => number;
 const GetSystemMetrics = user32.func(/* c */ `int __stdcall GetSystemMetrics(int nIndex)`) as (nIndex: SystemMetric) => number;
 const SetProcessDPIAware = user32.func(/* c */ `bool __stdcall SetProcessDPIAware()`) as () => boolean;
+// DPI_AWARENESS_CONTEXT is a pseudo handle: the well-known contexts are small
+// negative integers passed as the handle value itself, so the parameter is an
+// intptr and the constant is passed as a plain number. Windows 10 1703+; the
+// bind is wrapped because koffi throws at bind time if the export is missing.
+const SetProcessDpiAwarenessContext = ((): ((value: number) => boolean) | null => {
+    try {
+        return user32.func(/* c */ `bool __stdcall SetProcessDpiAwarenessContext(intptr_t value)`) as (value: number) => boolean;
+    } catch {
+        return null;
+    }
+})();
 const GetDpiForSystem = user32.func(/* c */ `unsigned int __stdcall GetDpiForSystem()`) as () => number;
 const GetCursorPos = user32.func(/* c */ `bool __stdcall GetCursorPos(_Out_ POINT *lpPoint)`) as (lpPoint: Point) => boolean;
 const EnumDisplaySettingsA = user32.func(/* c */ `bool __stdcall EnumDisplaySettingsA(str lpszDeviceName, uint iModeNum, _Out_ DEVMODEA *lpDevMode)`) as (lpszDeviceName: string | null, iModeNum: number, lpDevMode: Buffer) => boolean;
@@ -437,11 +448,11 @@ function makeMouseMoveEvents(args: {
     wheel: boolean,
     /** Set to true if the event is a mouse move with relative coordinates. This argument is ignored for mouse wheel move. */
     relative?: boolean,
-    /** Set to screen resolution [width, height] when the mouse move is absolute. */
-    screenResolutionAndRefreshRate?: ReturnType<typeof getScreenResolutionAndRefreshRate>;
+    /** Virtual screen [left, top, width, height]; required for absolute mouse moves. */
+    virtualScreenRect?: ReturnType<typeof getVirtualScreenRect>;
 }
 ): MouseEvent[] {
-    const { x, y, wheel, relative, screenResolutionAndRefreshRate } = args;
+    const { x, y, wheel, relative, virtualScreenRect } = args;
 
     if (wheel) {
         const mouseEvents: MouseEvent[] = [];
@@ -465,18 +476,25 @@ function makeMouseMoveEvents(args: {
 
     const mouseEvent: MouseEvent = makeEmptyMouseEvent();
 
-    if (!screenResolutionAndRefreshRate) {
-        throw new errors.InvalidArgumentError('screenResolution parameter must be set for absolute mouse move.');
-    }
-
-    const [screenWidth, screenHeight] = screenResolutionAndRefreshRate;
-
-    mouseEvent.u.mi.dx = relative ? Math.trunc(x) : Math.trunc((x * UINT16_MAX) / screenWidth);
-    mouseEvent.u.mi.dy = relative ? Math.trunc(y) : Math.trunc((y * UINT16_MAX) / screenHeight);
     mouseEvent.u.mi.dwFlags = MouseEventFlags.MOUSEEVENTF_MOVE;
 
-    if (!relative) {
-        mouseEvent.u.mi.dwFlags |= MouseEventFlags.MOUSEEVENTF_ABSOLUTE;
+    if (relative) {
+        mouseEvent.u.mi.dx = Math.trunc(x);
+        mouseEvent.u.mi.dy = Math.trunc(y);
+    } else {
+        if (!virtualScreenRect) {
+            throw new errors.InvalidArgumentError('virtualScreenRect parameter must be set for absolute mouse move.');
+        }
+
+        const [virtualLeft, virtualTop, virtualWidth, virtualHeight] = virtualScreenRect;
+
+        // SendInput maps 0..65535 onto the virtual desktop when VIRTUALDESK is
+        // set; normalize against the virtual-screen origin and size. The +0.5
+        // pixel bias keeps the value inside the target pixel cell after the
+        // input pipeline's truncating back-conversion.
+        mouseEvent.u.mi.dx = Math.trunc(((x - virtualLeft) + 0.5) * UINT16_MAX / virtualWidth);
+        mouseEvent.u.mi.dy = Math.trunc(((y - virtualTop) + 0.5) * UINT16_MAX / virtualHeight);
+        mouseEvent.u.mi.dwFlags |= MouseEventFlags.MOUSEEVENTF_ABSOLUTE | MouseEventFlags.MOUSEEVENTF_VIRTUALDESK;
     }
 
     return [mouseEvent];
@@ -659,8 +677,8 @@ function sendMouseButtonInput(button: number, down: boolean) {
 async function sendMouseMoveInput(args: { x: number, y: number, relative: boolean, duration: number, easingFunction?: string, startX?: number, startY?: number }): Promise<void> {
     const { duration } = args;
     let { x, y, easingFunction, relative, startX, startY } = args;
-    const screenResolutionAndRefreshRate = getScreenResolutionAndRefreshRate();
-    const [, , refreshRate] = screenResolutionAndRefreshRate;
+    const [, , refreshRate] = getScreenResolutionAndRefreshRate();
+    const virtualScreenRect = getVirtualScreenRect();
     const updateInterval = 1000 / refreshRate;
     const iterations = Math.max(Math.floor(duration / updateInterval), 1);
 
@@ -716,14 +734,14 @@ async function sendMouseMoveInput(args: { x: number, y: number, relative: boolea
                 const interpolatedX = cursorPosition.x + (x - cursorPosition.x) * easedProgress;
                 const interpolatedY = cursorPosition.y + (y - cursorPosition.y) * easedProgress;
 
-                const events = makeMouseMoveEvents({ x: interpolatedX, y: interpolatedY, wheel: false, screenResolutionAndRefreshRate });
+                const events = makeMouseMoveEvents({ x: interpolatedX, y: interpolatedY, wheel: false, virtualScreenRect });
                 const returnCode = SendInput(events.length, events, sizeof(INPUT));
 
                 assertSuccessSendInputReturnCode(returnCode);
             }, i * updateInterval);
         }
     } else {
-        const events = makeMouseMoveEvents({ x, y, wheel: false, screenResolutionAndRefreshRate });
+        const events = makeMouseMoveEvents({ x, y, wheel: false, virtualScreenRect });
         const returnCode = SendInput(events.length, events, sizeof(INPUT));
 
         assertSuccessSendInputReturnCode(returnCode);
@@ -755,6 +773,18 @@ function getResolutionScalingFactor(): number {
     getResolutionScalingFactor = () => scalingFactor;
 
     return scalingFactor;
+}
+
+/** [left, top, width, height] of the virtual screen (bounding box of all
+ * monitors) in physical pixels under per-monitor awareness. left/top are
+ * negative when a monitor sits left of or above the primary monitor. */
+function getVirtualScreenRect(): [number, number, number, number] {
+    return [
+        GetSystemMetrics(SystemMetric.SM_XVIRTUALSCREEN),
+        GetSystemMetrics(SystemMetric.SM_YVIRTUALSCREEN),
+        GetSystemMetrics(SystemMetric.SM_CXVIRTUALSCREEN),
+        GetSystemMetrics(SystemMetric.SM_CYVIRTUALSCREEN),
+    ];
 }
 
 function getScreenResolutionAndRefreshRate(): [number, number, number] {
@@ -817,11 +847,60 @@ export function getDisplayOrientation(): Orientation {
     return resolution[0] > resolution[1] ? 'LANDSCAPE' : 'PORTRAIT';
 }
 
-export function setDpiAwareness() {
-    if (!SetProcessDPIAware()) {
-        throw new errors.UnknownError('An error occurred while trying to set DPI awareness.');
-    };
+// DPI_AWARENESS_CONTEXT is a pseudo-handle: the well-known context is the small
+// negative constant itself, passed as a pointer-sized integer (not dereferenced).
+const DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2 = -4;
+// PROCESS_DPI_AWARENESS value for shcore!SetProcessDpiAwareness.
+const PROCESS_PER_MONITOR_DPI_AWARE = 2;
+const E_ACCESSDENIED = 0x80070005;
+
+// Windows 8.1+. shcore.dll is loaded lazily so older systems never touch it, and
+// this also handles the "awareness already latched" case (E_ACCESSDENIED).
+function trySetPerMonitorDpiAwareViaShcore(): boolean {
+    try {
+        const shcore = load('shcore.dll');
+        const SetProcessDpiAwareness = shcore.func(/* c */ `int __stdcall SetProcessDpiAwareness(int value)`) as (value: number) => number;
+        const hr = SetProcessDpiAwareness(PROCESS_PER_MONITOR_DPI_AWARE);
+        // koffi returns the C int HRESULT as a signed number; compare unsigned.
+        return hr === 0 || (hr >>> 0) === E_ACCESSDENIED;
+    } catch {
+        return false;
+    }
 }
+
+let dpiAwarenessApplied = false;
+
+export function setDpiAwareness(): void {
+    if (dpiAwarenessApplied) {
+        return;
+    }
+
+    // Preferred: Per-Monitor V2 (Windows 10 1703+), so GetSystemMetrics, UIA
+    // rectangles and SendInput all share physical-pixel coordinates.
+    if (SetProcessDpiAwarenessContext?.(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2)) {
+        dpiAwarenessApplied = true;
+        return;
+    }
+
+    // Fallback: Per-Monitor via shcore (Windows 8.1+).
+    if (trySetPerMonitorDpiAwareViaShcore()) {
+        dpiAwarenessApplied = true;
+        return;
+    }
+
+    // Last resort: System DPI aware (Vista+).
+    if (SetProcessDPIAware()) {
+        dpiAwarenessApplied = true;
+        return;
+    }
+
+    throw new errors.UnknownError('An error occurred while trying to set DPI awareness.');
+}
+
+// DPI awareness must be applied before the first DPI-dependent Win32 or UIA call
+// in this process, so apply it as soon as this module is loaded (imported by
+// driver.ts before any session). The per-session call there becomes a no-op.
+setDpiAwareness();
 
 export function getWindowAllHandlesForProcessIds(processIds: number[]): Map<number, number[]> {
     const handles = new Map<number, number[]>();
