@@ -2,9 +2,10 @@
 
 ## Status
 
-Implemented in `lib/winapi/user32.ts` (uncommitted as of 2026-07-19). Builds clean
-(`tsc -b`). Runtime verification on a non-100% host is still pending — the QA VM runs
-the npm-published build, so verify on a local scaled Windows box (see Verification).
+Implemented in `lib/winapi/user32.ts` and **released in npm 1.1.26** (2026-07-19).
+Builds clean (`tsc -b`); typecheck clean; 923 unit tests pass. Verified: cursor-landing
+delta 0 px at 100% locally, and on the 125% Windows-on-ARM QA host a previously-missed
+"Manage…" click now lands and opens its dialog.
 
 Change set applied (both parts, as designed):
 - (a) `setDpiAwareness()` now upgrades to Per-Monitor-Aware-V2 with a fallback chain
