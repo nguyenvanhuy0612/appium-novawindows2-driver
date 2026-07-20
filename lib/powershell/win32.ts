@@ -17,6 +17,16 @@ if (-not ([System.Management.Automation.PSTypeName]'Win32Helper').Type) {
     if (Test-Path $dllPath) {
         Write-Output "Loading Win32Helper from existing DLL: $dllPath"
         Add-Type -Path $dllPath -ErrorAction Stop
+        # Self-heal a stale cached DLL from an older build that predates a newer
+        # Win32Helper method. tsc rebuilds win32.js but does not touch this runtime-
+        # compiled DLL, so a dev rebuild (or in-place upgrade) can leave it stale.
+        # The stale type is already loaded and cannot be unloaded in this process,
+        # but deleting the file makes the next fresh session recompile from source.
+        # AlignThreadDpiAwareness is the sentinel for the current API surface.
+        if (-not [Win32Helper].GetMethod('AlignThreadDpiAwareness')) {
+            Write-Output "Win32Helper.dll is stale (missing AlignThreadDpiAwareness); removing so the next session recompiles"
+            Remove-Item $dllPath -Force -ErrorAction SilentlyContinue
+        }
     } else {
         Write-Output "Compiling Win32Helper.dll..."
 
@@ -410,6 +420,9 @@ public static class Win32Helper {
     private static extern IntPtr FindWindowEx(IntPtr hwndParent, IntPtr hwndChildAfter, string lpszClass, string lpszWindow);
 
     [DllImport("user32.dll")]
+    private static extern IntPtr SetThreadDpiAwarenessContext(IntPtr dpiContext);
+
+    [DllImport("user32.dll")]
     private static extern IntPtr GetDesktopWindow();
 
     [DllImport("user32.dll")]
@@ -489,6 +502,32 @@ public static class Win32Helper {
     /// </summary>
     public static IntPtr FindChildWindow(IntPtr hwndParent, IntPtr hwndChildAfter, string className) {
         return FindWindowEx(hwndParent, hwndChildAfter, className, null);
+    }
+
+    /// <summary>
+    /// Raise THIS thread's DPI awareness to Per-Monitor-Aware-V2 so UIA
+    /// BoundingRectangle / ClickablePoint values come back in physical pixels,
+    /// matching the Node process's virtual-desktop SendInput normalization.
+    ///
+    /// powershell.exe is manifest-latched to system-aware, so the PROCESS
+    /// awareness cannot be raised at runtime (SetProcessDpiAwarenessContext
+    /// returns ERROR_ACCESS_DENIED), but the per-THREAD context can be overridden
+    /// and persists across commands on the driver's single long-lived runspace
+    /// thread. On the primary / system-DPI monitor this is a no-op (system-aware
+    /// already yields physical-pixel rects); it only changes behavior on mixed-DPI
+    /// multi-monitor, where it stops UIA virtualizing rects on the non-system-DPI
+    /// monitor. Requires Windows 10 1607+; ignored on older systems (the pre-
+    /// existing system-aware behavior is unchanged there).
+    /// </summary>
+    public static bool AlignThreadDpiAwareness() {
+        try {
+            // DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2 is the pseudo-handle (IntPtr)(-4).
+            // Returns the previous context (non-zero) on success, IntPtr.Zero on failure.
+            return SetThreadDpiAwarenessContext((IntPtr)(-4)) != IntPtr.Zero;
+        } catch {
+            // SetThreadDpiAwarenessContext missing (Windows < 1607); leave as-is.
+            return false;
+        }
     }
 
     /// <summary>Desktop window handle (root of the window tree).</summary>

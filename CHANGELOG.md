@@ -2,6 +2,24 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.1.27] (2026-07-20)
+
+Hardening follow-ups to the 1.1.26 DPI-scaling fix (from an adversarial code review), plus alignment of the PowerShell-side UIA coordinate space. Verified on a Windows-on-ARM64 host at **150%** scaling and an x64 host at 100%: coordinate clicks land on target and the driver session starts cleanly.
+
+### Bug Fixes
+
+* **DPI awareness could silently degrade to system-aware** (`lib/winapi/user32.ts`): `setDpiAwareness()` treated shcore's `E_ACCESSDENIED` ("awareness already latched") as success, so if another component in a shared Appium process had already latched the process to system/unaware, the driver believed it was per-monitor while it was not — silently reintroducing the 1.1.26 off-by-scale click bug on scaled monitors. It now reads back the effective awareness (`GetThreadDpiAwarenessContext` + `GetAwarenessFromDpiAwarenessContext`) after the tier chain and logs a warning if it landed below per-monitor, and logs which tier was applied.
+
+* **DPI-awareness failure at module load no longer aborts driver import** (`lib/winapi/user32.ts`): the module-load `setDpiAwareness()` call is wrapped so a failure logs and defers to the per-session retry instead of throwing out of `import` and failing the whole driver load.
+
+* **Absolute-move normalization made exactly invertible and guarded** (`lib/winapi/user32.ts`): the virtual-desktop normalization now scales by `65536` (clamped to `65535`), the exact inverse of the input pipeline's `>>16` back-conversion, so every in-range pixel round-trips (the previous `65535` factor under-covered the right/bottom edge). Added a guard that throws a clear error if `GetSystemMetrics` reports a zero-size virtual screen (e.g. a non-interactive/session-0 context) instead of producing an `Infinity` coordinate.
+
+* **PowerShell UIA client aligned to Per-Monitor-V2** (`lib/powershell/win32.ts`, `lib/commands/powershell.ts`): UIA `BoundingRectangle`/`ClickablePoint` values originate in the PowerShell child, which `powershell.exe` manifest-latches to **system-aware** — its process awareness cannot be raised at runtime (`SetProcessDpiAwarenessContext` → `ERROR_ACCESS_DENIED`). The session now raises the **thread** context to Per-Monitor-V2 via a new `Win32Helper.AlignThreadDpiAwareness()` (persists across commands on the single runspace thread), so UIA rects are physical-pixel and match the SendInput side. No-op on the primary/system-DPI monitor; it removes a residual off-by-scale gap on **mixed-DPI multi-monitor** setups. The P/Invoke lives in the compiled `Win32Helper.dll` (not a runtime inline `Add-Type`, which fails on hosts with a locked-down temp folder); the init call is guarded and a stale cached DLL missing the method self-heals (deleted so the next session recompiles) instead of failing session creation.
+
+### Documentation
+
+* Added a hard implementation invariant to `tests/E2E_TEST_PLAN.md` (section 0): all driver C# ships in the compiled `Win32Helper.dll`, never runtime inline `Add-Type`, because the temp folder is access-blocked on some hardened hosts.
+
 ## [1.1.26] (2026-07-19)
 
 ### Bug Fixes

@@ -6,6 +6,26 @@ the things only an integration test on a live OS can confirm.
 
 ---
 
+## 0. Implementation invariants (must hold on every host)
+
+These are hard rules the driver must never violate. A build that breaks one of
+them can pass on the dev box and fail only on a locked-down customer host, so
+they are called out here and must be checked before shipping.
+
+- **All driver C# ships in a compiled DLL — never runtime inline `Add-Type`.**
+  C# added for the PowerShell side (P/Invokes, helpers) MUST go into
+  `Win32Helper` (`lib/powershell/win32.ts`, compiled to `lib/dll/Win32Helper.dll`
+  with `$env:TEMP`/`$env:TMP` redirected to the package `dll/` dir), and be
+  called as `[Win32Helper]::Method()`. Do NOT use inline `Add-Type
+  -TypeDefinition`/`-MemberDefinition` without `-OutputAssembly`: those compile a
+  temporary assembly under the system temp folder, which is **access-blocked on
+  some hardened/customer hosts**, so the call fails there while working fine on
+  the dev machine. The DLL path exists precisely to avoid that failure mode.
+  Verify: on a host with the temp folder locked down, a fresh session still
+  loads `Win32Helper.dll` and all C#-backed commands work.
+
+---
+
 ## 1. Environment Inventory
 
 Fill in once per VM. Keep a snapshot before each E2E run so you can diff against a known-good.

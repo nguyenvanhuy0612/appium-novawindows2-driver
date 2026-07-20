@@ -22,9 +22,12 @@ import {
 } from './types';
 import { SystemMetric } from './types/systemmetric';
 import { errors } from 'appium/driver';
+import { logger } from 'appium/support';
 import bezier, { EasingFunction } from 'bezier-easing';
 import { sleep } from '../util';
 import { Key } from '../enums';
+
+const log = logger.getLogger('NovaWindows2:user32');
 
 interface Event {
     type: InputType,
@@ -304,6 +307,23 @@ const SetProcessDpiAwarenessContext = ((): ((value: number) => boolean) | null =
     }
 })();
 const GetDpiForSystem = user32.func(/* c */ `unsigned int __stdcall GetDpiForSystem()`) as () => number;
+// Read-back of the awareness that actually latched, used to verify the requested
+// tier really took effect. Both are Windows 10 1607+; bound lazily because koffi
+// throws at bind time if the export is missing (older Windows -> null -> skip).
+const GetThreadDpiAwarenessContext = ((): (() => number) | null => {
+    try {
+        return user32.func(/* c */ `intptr_t __stdcall GetThreadDpiAwarenessContext()`) as () => number;
+    } catch {
+        return null;
+    }
+})();
+const GetAwarenessFromDpiAwarenessContext = ((): ((value: number) => number) | null => {
+    try {
+        return user32.func(/* c */ `int __stdcall GetAwarenessFromDpiAwarenessContext(intptr_t value)`) as (value: number) => number;
+    } catch {
+        return null;
+    }
+})();
 const GetCursorPos = user32.func(/* c */ `bool __stdcall GetCursorPos(_Out_ POINT *lpPoint)`) as (lpPoint: Point) => boolean;
 const EnumDisplaySettingsA = user32.func(/* c */ `bool __stdcall EnumDisplaySettingsA(str lpszDeviceName, uint iModeNum, _Out_ DEVMODEA *lpDevMode)`) as (lpszDeviceName: string | null, iModeNum: number, lpDevMode: Buffer) => boolean;
 // end TODO
@@ -488,12 +508,23 @@ function makeMouseMoveEvents(args: {
 
         const [virtualLeft, virtualTop, virtualWidth, virtualHeight] = virtualScreenRect;
 
+        // GetSystemMetrics returns 0 on failure (e.g. a non-interactive/session-0
+        // context with no desktop). A zero size would make the normalization below
+        // divide by zero -> Infinity, which koffi then rejects/mangles at the
+        // `long` field with an opaque error; fail with a diagnosable message.
+        if (virtualWidth <= 0 || virtualHeight <= 0) {
+            throw new errors.InvalidArgumentError(
+                `Invalid virtual screen size ${virtualWidth}x${virtualHeight}; cannot normalize absolute mouse coordinates.`);
+        }
+
         // SendInput maps 0..65535 onto the virtual desktop when VIRTUALDESK is
-        // set; normalize against the virtual-screen origin and size. The +0.5
-        // pixel bias keeps the value inside the target pixel cell after the
-        // input pipeline's truncating back-conversion.
-        mouseEvent.u.mi.dx = Math.trunc(((x - virtualLeft) + 0.5) * UINT16_MAX / virtualWidth);
-        mouseEvent.u.mi.dy = Math.trunc(((y - virtualTop) + 0.5) * UINT16_MAX / virtualHeight);
+        // set; normalize against the virtual-screen origin and size. The input
+        // pipeline's back-conversion is effectively (dx * width) >> 16, i.e. a
+        // divide by 65536 (UINT16_MAX + 1), so scale by exactly that to be its
+        // inverse and clamp to UINT16_MAX. The +0.5 pixel bias keeps the value
+        // inside the target pixel cell after the truncating back-conversion.
+        mouseEvent.u.mi.dx = Math.min(Math.trunc(((x - virtualLeft) + 0.5) * (UINT16_MAX + 1) / virtualWidth), UINT16_MAX);
+        mouseEvent.u.mi.dy = Math.min(Math.trunc(((y - virtualTop) + 0.5) * (UINT16_MAX + 1) / virtualHeight), UINT16_MAX);
         mouseEvent.u.mi.dwFlags |= MouseEventFlags.MOUSEEVENTF_ABSOLUTE | MouseEventFlags.MOUSEEVENTF_VIRTUALDESK;
     }
 
@@ -853,6 +884,23 @@ const DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2 = -4;
 // PROCESS_DPI_AWARENESS value for shcore!SetProcessDpiAwareness.
 const PROCESS_PER_MONITOR_DPI_AWARE = 2;
 const E_ACCESSDENIED = 0x80070005;
+// DPI_AWARENESS enum (GetAwarenessFromDpiAwarenessContext): INVALID=-1, UNAWARE=0,
+// SYSTEM_AWARE=1, PER_MONITOR_AWARE=2. Per-Monitor-V2 also reports as 2.
+const DPI_AWARENESS_PER_MONITOR = 2;
+
+/** The awareness that actually latched for this process (0=unaware, 1=system,
+ * 2=per-monitor), or null if it can't be read (Windows < 1607). */
+function getEffectiveDpiAwareness(): number | null {
+    try {
+        if (!GetThreadDpiAwarenessContext || !GetAwarenessFromDpiAwarenessContext) {
+            return null;
+        }
+        const awareness = GetAwarenessFromDpiAwarenessContext(GetThreadDpiAwarenessContext());
+        return awareness < 0 ? null : awareness;
+    } catch {
+        return null;
+    }
+}
 
 // Windows 8.1+. shcore.dll is loaded lazily so older systems never touch it, and
 // this also handles the "awareness already latched" case (E_ACCESSDENIED).
@@ -875,32 +923,52 @@ export function setDpiAwareness(): void {
         return;
     }
 
-    // Preferred: Per-Monitor V2 (Windows 10 1703+), so GetSystemMetrics, UIA
-    // rectangles and SendInput all share physical-pixel coordinates.
+    let requestedTier: string;
     if (SetProcessDpiAwarenessContext?.(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2)) {
-        dpiAwarenessApplied = true;
-        return;
+        // Preferred: Per-Monitor V2 (Windows 10 1703+), so GetSystemMetrics, UIA
+        // rectangles and SendInput all share physical-pixel coordinates.
+        requestedTier = 'per-monitor-v2 (SetProcessDpiAwarenessContext)';
+    } else if (trySetPerMonitorDpiAwareViaShcore()) {
+        // Fallback: Per-Monitor via shcore (Windows 8.1+).
+        requestedTier = 'per-monitor (shcore SetProcessDpiAwareness)';
+    } else if (SetProcessDPIAware()) {
+        // Last resort: System DPI aware (Vista+).
+        requestedTier = 'system (SetProcessDPIAware)';
+    } else {
+        throw new errors.UnknownError('An error occurred while trying to set DPI awareness.');
     }
 
-    // Fallback: Per-Monitor via shcore (Windows 8.1+).
-    if (trySetPerMonitorDpiAwareViaShcore()) {
-        dpiAwarenessApplied = true;
-        return;
-    }
+    dpiAwarenessApplied = true;
 
-    // Last resort: System DPI aware (Vista+).
-    if (SetProcessDPIAware()) {
-        dpiAwarenessApplied = true;
-        return;
+    // Verify what actually latched. A tier can report success without reaching
+    // per-monitor: shcore returns E_ACCESSDENIED (treated as success above) when
+    // awareness was already latched by another component in this process -- e.g.
+    // a co-hosted Windows driver calling SetProcessDPIAware(), or a manifest --
+    // which leaves the process at system/unaware. In that case UIA rects and
+    // SendInput disagree on scaled monitors and coordinate clicks land off-target
+    // by the scale factor with no other signal, so warn loudly rather than fail.
+    const effective = getEffectiveDpiAwareness();
+    if (effective !== null && effective < DPI_AWARENESS_PER_MONITOR) {
+        log.warn(
+            `DPI awareness: requested ${requestedTier} but the process latched awareness level ${effective} ` +
+            `(0=unaware, 1=system, 2=per-monitor). Coordinate-based clicks may be off by the display scale ` +
+            `factor on non-100% monitors.`);
+    } else {
+        log.debug(`DPI awareness applied: ${requestedTier}` + (effective === null ? '' : ` (effective level ${effective})`));
     }
-
-    throw new errors.UnknownError('An error occurred while trying to set DPI awareness.');
 }
 
 // DPI awareness must be applied before the first DPI-dependent Win32 or UIA call
 // in this process, so apply it as soon as this module is loaded (imported by
 // driver.ts before any session). The per-session call there becomes a no-op.
-setDpiAwareness();
+// Guarded so a failure never aborts module import (which would fail driver load
+// entirely): on failure dpiAwarenessApplied stays false, so the per-session
+// driver.ts call retries and can surface the error in session context.
+try {
+    setDpiAwareness();
+} catch (err) {
+    log.warn(`Deferring DPI awareness setup to session start: ${err instanceof Error ? err.message : String(err)}`);
+}
 
 export function getWindowAllHandlesForProcessIds(processIds: number[]): Map<number, number[]> {
     const handles = new Map<number, number[]>();

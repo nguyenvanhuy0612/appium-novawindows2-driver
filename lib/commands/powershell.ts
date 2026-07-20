@@ -15,6 +15,23 @@ Add-Type -AssemblyName PresentationCore
 Add-Type -AssemblyName System.Windows.Forms
 `;
 const USE_UI_AUTOMATION_CLIENT = /* ps1 */ `using namespace System.Windows.Automation`;
+// Align this PowerShell UIA client's coordinate space with the Node process
+// (Per-Monitor-V2). The P/Invoke lives in Win32Helper.dll (compiled), NOT an
+// inline Add-Type: runtime C# compilation writes a temp assembly and fails on
+// hosts where the temp folder is access-blocked -- all driver C# must ship in
+// the DLL (see tests/E2E_TEST_PLAN.md). Runs after WIN32_HELPER_SCRIPT loads the
+// DLL and before the first UIA coordinate query. See Win32Helper
+// .AlignThreadDpiAwareness for the why (per-thread override, single runspace
+// thread, no-op on the primary monitor, only matters on mixed-DPI multi-monitor).
+const ALIGN_THREAD_DPI_AWARENESS = /* ps1 */ `
+if ([Win32Helper].GetMethod('AlignThreadDpiAwareness')) {
+    if (-not [Win32Helper]::AlignThreadDpiAwareness()) {
+        Write-Output 'Win32Helper: thread DPI alignment did not take effect (Windows < 1607?)'
+    }
+} else {
+    Write-Output 'Win32Helper: AlignThreadDpiAwareness missing (stale DLL); UIA rects stay system-aware this session'
+}
+`;
 const INIT_CACHE_REQUEST = /* ps1 */ `
 $cacheRequest = New-Object System.Windows.Automation.CacheRequest
 $cacheRequest.TreeFilter = [AndCondition]::new([Automation]::ControlViewCondition, [NotCondition]::new([PropertyCondition]::new([AutomationElement]::FrameworkIdProperty, 'Chrome')));
@@ -594,6 +611,7 @@ const INIT_SCRIPT: string = [
     SET_UTF8_ENCODING,
     ADD_NECESSARY_ASSEMBLIES,
     WIN32_HELPER_SCRIPT,
+    ALIGN_THREAD_DPI_AWARENESS, // needs Win32Helper loaded; before first UIA coordinate query
     INIT_CACHE_REQUEST,
     INIT_ELEMENT_TABLE,
     PAGE_SOURCE,
